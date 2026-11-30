@@ -114,7 +114,7 @@ public class MainActivity extends Activity {
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(11), 0, 0, 0);
         brand.addView(text("Repost Cleaner", 18, WHITE, true));
-        brand.addView(text("Очистка репостов TikTok · 0.4.8", 11, MUTED, false));
+        brand.addView(text("Очистка репостов TikTok · 0.5.0", 11, MUTED, false));
         hero.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
 
         Button helpTop = button("?", 0xff293448, WHITE);
@@ -377,8 +377,9 @@ public class MainActivity extends Activity {
                 "2. Вернись в «Обзор» и нажми «Проверить вход».\n\n" +
                 "3. Запусти сканирование. Дождись статуса «Скан завершён» и проверь число найденных репостов.\n\n" +
                 "4. Только после проверки нажми «Начать очистку». Приложение покажет подтверждение с количеством действий.\n\n" +
-                "5. Очистку можно свернуть, поставить на паузу или остановить. Очередь хранится локально.\n\n" +
-                "Если TikTok просит проверку безопасности или ограничивает вход, останови работу и подожди. Не повторяй вход много раз подряд.";
+                "5. Очистку можно свернуть, поставить на паузу или остановить. Очередь и история просмотренных страниц сохраняются локально.\n\n" +
+                "Если TikTok просит проверку безопасности или ограничивает вход, останови работу и подожди. Не повторяй вход много раз подряд.\n\n" +
+                "Если формат ответа TikTok изменился, приложение остановится и сохранит очередь. Не запускай повторное удаление, пока список не будет заново полностью просканирован.";
         new AlertDialog.Builder(this)
                 .setTitle("Как пользоваться")
                 .setMessage(help)
@@ -388,13 +389,16 @@ public class MainActivity extends Activity {
 
     private void showDiagnosticsDialog() {
         String mode = store.get("mode", "idle");
-        String report = "Repost Cleaner 0.4.8\n" +
+        String report = "Repost Cleaner 0.5.0\n" +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
                 "Ожидают проверки: " + store.getCount("submitted") + "\n" +
                 "В очереди: " + (store.getCount("pending") + store.getCount("removing") + store.getCount("submitted")) + "\n" +
                 "Ошибки: " + store.getCount("failed") + "\n" +
+                "Страниц сканирования: " + store.get("scan_page", "0") + "\n" +
+                "Начало сканирования (UTC epoch ms): " + store.get("scan_started_at", "") + "\n" +
+                "Последний полный скан (UTC epoch ms): " + store.get("scan_completed_at", "") + "\n" +
                 "Сообщение: " + store.get("message", "");
         new AlertDialog.Builder(this)
                 .setTitle("Диагностика")
@@ -738,10 +742,20 @@ public class MainActivity extends Activity {
             removedState.setText(String.valueOf(removed));
             pendingState.setText(String.valueOf(pending));
             failedState.setText(String.valueOf(failed));
-            countState.setText(removed + " из " + total);
+            int scanPage = 0;
+            try { scanPage = Integer.parseInt(store.get("scan_page", "0")); }
+            catch (NumberFormatException ignored) { }
+            if ("scanning".equals(mode)) {
+                countState.setText("Страница " + scanPage + " · найдено " + total);
+                progress.setIndeterminate(true);
+            } else {
+                countState.setText(removed + " из " + total);
+                progress.setIndeterminate(false);
+                int submitted = store.getCount("submitted");
+                int processed = removed + submitted;
+                progress.setProgress(total <= 0 ? 0 : Math.min(100, processed * 100 / total));
+            }
             int submitted = store.getCount("submitted");
-            int processed = removed + submitted;
-            progress.setProgress(total <= 0 ? 0 : Math.min(100, processed * 100 / total));
             messageState.setText(store.get("message", "Сначала запусти сканирование.") +
                     (submitted > 0 ? "\nОжидают подтверждения TikTok: " + submitted + "." : "") +
                     (failed > 0 ? "\nПроблемных элементов: " + failed + ". Открой список ошибок для подробностей." : ""));
