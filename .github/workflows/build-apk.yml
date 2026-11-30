@@ -97,12 +97,13 @@ jobs:
           NOTES="Latest minified APK for POCO/Xiaomi and other Android devices. Commit: ${GITHUB_SHA}. Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload latest dist/RepostCleaner-latest.apk --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit latest --title "Repost Cleaner — Latest" --notes "$NOTES" --prerelease --repo "$GITHUB_REPOSITORY"
+            gh release edit latest --title "Repost Cleaner — Latest" --notes "$NOTES" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
           else
             gh release create latest dist/RepostCleaner-latest.apk \
               --title "Repost Cleaner — Latest" \
               --notes "$NOTES" \
-              --prerelease \
+              --target "$GITHUB_SHA" \
+              --latest \
               --repo "$GITHUB_REPOSITORY"
           fi
 
