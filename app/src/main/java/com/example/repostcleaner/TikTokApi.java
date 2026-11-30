@@ -171,13 +171,11 @@ public final class TikTokApi {
         JSONObject nested = response.optJSONObject("data");
         if (nested != null) payload = nested;
 
-        JSONArray raw = payload.optJSONArray("itemList");
-        if (raw == null) raw = payload.optJSONArray("item_list");
-        if (raw == null) raw = payload.optJSONArray("aweme_list");
+        JSONArray raw = firstArray(payload, "itemList", "item_list", "aweme_list",
+                "awemeList", "items", "repostList", "repost_list");
         if (raw == null && payload != response) {
-            raw = response.optJSONArray("itemList");
-            if (raw == null) raw = response.optJSONArray("item_list");
-            if (raw == null) raw = response.optJSONArray("aweme_list");
+            raw = firstArray(response, "itemList", "item_list", "aweme_list",
+                    "awemeList", "items", "repostList", "repost_list");
             if (raw != null) payload = response;
         }
         if (raw == null) {
@@ -229,16 +227,15 @@ public final class TikTokApi {
 
         Object hasMoreValue = payload.has("hasMore") ? payload.opt("hasMore") :
                 (payload.has("has_more") ? payload.opt("has_more") :
-                (response.has("hasMore") ? response.opt("hasMore") : response.opt("has_more")));
-        if (!(hasMoreValue instanceof Boolean) &&
-                !(hasMoreValue instanceof String &&
-                        ("true".equalsIgnoreCase((String) hasMoreValue) ||
-                         "false".equalsIgnoreCase((String) hasMoreValue)))) {
-            throw new ApiException("TikTok не сообщил, есть ли следующая страница (hasMore). Полноту списка подтвердить нельзя — удаление запрещено.",
+                (payload.has("has_more_items") ? payload.opt("has_more_items") :
+                (response.has("hasMore") ? response.opt("hasMore") :
+                (response.has("has_more") ? response.opt("has_more") : response.opt("has_more_items")))));
+        Boolean parsedHasMore = parseBooleanFlag(hasMoreValue);
+        if (parsedHasMore == null) {
+            throw new ApiException("TikTok не сообщил корректный признак следующей страницы (hasMore). Полноту списка подтвердить нельзя — удаление запрещено.",
                     200, true, false);
         }
-        boolean hasMore = hasMoreValue instanceof Boolean ?
-                (Boolean) hasMoreValue : Boolean.parseBoolean((String) hasMoreValue);
+        boolean hasMore = parsedHasMore;
 
         Object cursorValue = payload.has("cursor") ? payload.opt("cursor") : response.opt("cursor");
         String next = cursorValue == null || cursorValue == JSONObject.NULL ? cursor :
@@ -249,6 +246,31 @@ public final class TikTokApi {
                     200, true, false);
         }
         return new Page(normalized, next, hasMore);
+    }
+
+    private static JSONArray firstArray(JSONObject object, String... names) {
+        if (object == null) return null;
+        for (String name : names) {
+            JSONArray value = object.optJSONArray(name);
+            if (value != null) return value;
+        }
+        return null;
+    }
+
+    private static Boolean parseBooleanFlag(Object value) {
+        if (value instanceof Boolean) return (Boolean) value;
+        if (value instanceof Number) {
+            int number = ((Number) value).intValue();
+            if (number == 0) return false;
+            if (number == 1) return true;
+            return null;
+        }
+        if (value instanceof String) {
+            String text = ((String) value).trim();
+            if ("true".equalsIgnoreCase(text) || "1".equals(text)) return true;
+            if ("false".equalsIgnoreCase(text) || "0".equals(text)) return false;
+        }
+        return null;
     }
 
     public void removeRepost(String videoId) throws Exception {
