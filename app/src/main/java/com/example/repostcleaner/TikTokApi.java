@@ -135,6 +135,10 @@ public final class TikTokApi {
     }
 
     public Page listPage(String cursor, int count) throws Exception {
+        if (cursor == null || cursor.isEmpty() || count < 1 || count > 100) {
+            throw new ApiException("Некорректные параметры страницы репостов. Сканирование остановлено.", -1, true, false);
+        }
+
         String query = "aid=1988&count=" + count +
                 "&coverFormat=0&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
                 "&from_page=user&needPinnedItemIds=true&post_item_list_request_type=0" +
@@ -149,6 +153,12 @@ public final class TikTokApi {
         JSONArray raw = payload.optJSONArray("itemList");
         if (raw == null) raw = payload.optJSONArray("item_list");
         if (raw == null) raw = payload.optJSONArray("aweme_list");
+        if (raw == null && payload != response) {
+            raw = response.optJSONArray("itemList");
+            if (raw == null) raw = response.optJSONArray("item_list");
+            if (raw == null) raw = response.optJSONArray("aweme_list");
+            if (raw != null) payload = response;
+        }
         if (raw == null) {
             StringBuilder keys = new StringBuilder();
             java.util.Iterator<String> iterator = response.keys();
@@ -162,37 +172,60 @@ public final class TikTokApi {
             throw new ApiException(
                     "TikTok вернул другой формат списка (HTTP 200, код " + code + "). " +
                     (detail.isEmpty() ? "Поля ответа: " + keys : detail) +
-                    ". Ничего не удалено; проверь TikTok на наличие проверки безопасности и попробуй позже.",
+                    ". Ничего не удалено: полноту списка подтвердить нельзя.",
                     200, true, false);
         }
 
+        // Every returned row must have a stable video ID. Skipping malformed rows
+        // could make the later verification falsely classify an existing repost as removed.
         JSONArray normalized = new JSONArray();
         for (int i = 0; i < raw.length(); i++) {
             JSONObject item = raw.optJSONObject(i);
-            if (item == null) continue;
-            String id = item.optString("id", item.optString("aweme_id", ""));
+            if (item == null) {
+                throw new ApiException("TikTok вернул повреждённую запись в списке репостов. Очистка остановлена без пропуска элемента.",
+                        200, true, false);
+            }
+            String id = item.optString("id", item.optString("aweme_id", item.optString("item_id", "")));
+            if (id == null || id.trim().isEmpty() || "null".equalsIgnoreCase(id)) {
+                throw new ApiException("У одной из записей TikTok отсутствует ID видео. Нельзя безопасно проверить полноту списка.",
+                        200, true, false);
+            }
+
             JSONObject author = item.optJSONObject("author");
             if (author == null) author = item.optJSONObject("authorInfo");
-            String creator = author == null ? "" : author.optString("uniqueId", author.optString("unique_id", ""));
-            if (id.isEmpty() || creator.isEmpty()) continue;
+            String creator = author == null ? "" :
+                    author.optString("uniqueId", author.optString("unique_id", ""));
+            if (creator == null || creator.trim().isEmpty()) creator = "неизвестно";
+
             JSONObject safe = new JSONObject();
             safe.put("id", id);
             safe.put("creator", creator);
             safe.put("description", item.optString("desc", item.optString("description", "")));
-            safe.put("url", "https://www.tiktok.com/@" + creator + "/video/" + id);
+            safe.put("url", creator.equals("неизвестно") ? "" :
+                    "https://www.tiktok.com/@" + creator + "/video/" + id);
             normalized.put(safe);
         }
 
-        String next = payload.has("cursor") ? String.valueOf(payload.opt("cursor")) : cursor;
-        boolean hasMore;
-        if (payload.has("hasMore")) {
-            hasMore = payload.optBoolean("hasMore", false);
-        } else if (payload.has("has_more")) {
-            hasMore = payload.optBoolean("has_more", false);
-        } else {
-            // Some TikTok responses omit the pagination flag. Only continue when
-            // the returned page is full and the opaque cursor actually advanced.
-            hasMore = raw.length() >= count && !next.equals(cursor);
+        Object hasMoreValue = payload.has("hasMore") ? payload.opt("hasMore") :
+                (payload.has("has_more") ? payload.opt("has_more") :
+                (response.has("hasMore") ? response.opt("hasMore") : response.opt("has_more")));
+        if (!(hasMoreValue instanceof Boolean) &&
+                !(hasMoreValue instanceof String &&
+                        ("true".equalsIgnoreCase((String) hasMoreValue) ||
+                         "false".equalsIgnoreCase((String) hasMoreValue)))) {
+            throw new ApiException("TikTok не сообщил, есть ли следующая страница (hasMore). Полноту списка подтвердить нельзя — удаление запрещено.",
+                    200, true, false);
+        }
+        boolean hasMore = hasMoreValue instanceof Boolean ?
+                (Boolean) hasMoreValue : Boolean.parseBoolean((String) hasMoreValue);
+
+        Object cursorValue = payload.has("cursor") ? payload.opt("cursor") : response.opt("cursor");
+        String next = cursorValue == null || cursorValue == JSONObject.NULL ? cursor :
+                String.valueOf(cursorValue);
+        if (hasMore && (cursorValue == null || cursorValue == JSONObject.NULL ||
+                next.isEmpty() || next.equals(cursor))) {
+            throw new ApiException("TikTok сообщил о следующей странице, но не выдал новый курсор. Сканирование остановлено.",
+                    200, true, false);
         }
         return new Page(normalized, next, hasMore);
     }
