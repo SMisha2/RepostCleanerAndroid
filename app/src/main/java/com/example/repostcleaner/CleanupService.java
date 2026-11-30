@@ -17,6 +17,7 @@ import org.json.JSONObject;
 import java.util.HashSet;
 import java.util.Random;
 import java.util.Set;
+import java.util.HashSet;
 
 public class CleanupService extends Service {
     public static final String ACTION_SCAN = "com.example.repostcleaner.SCAN";
@@ -217,10 +218,7 @@ public class CleanupService extends Service {
         while (isMode("deleting")) {
             JSONObject item = store.nextPending();
             if (item == null) {
-                store.set("mode", "completed");
-                store.set("message", "Готово. Подтверждено снятие " + store.get("removed", "0") + " репостов.");
-                updateNotification();
-                finishService();
+                verifyAll(api);
                 return;
             }
 
@@ -261,6 +259,42 @@ public class CleanupService extends Service {
             if (!interruptibleDelay(delay, "deleting")) break;
         }
         if ("stopped".equals(store.get("mode", ""))) finishService();
+    }
+
+
+    private void verifyAll(TikTokApi api) throws Exception {
+        store.set("message", "Проверяю результат на стороне TikTok…");
+        updateNotification();
+        Set<String> present = new HashSet<>();
+        Set<String> visited = new HashSet<>();
+        String cursor = "0";
+        int pageNumber = 0;
+        while (isMode("deleting")) {
+            if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор при проверке.");
+            TikTokApi.Page page = requestPageWithRetry(api, cursor, 50, "deleting");
+            pageNumber++;
+            for (int i = 0; i < page.items.length(); i++) {
+                JSONObject item = page.items.optJSONObject(i);
+                if (item != null) present.add(item.optString("id", ""));
+            }
+            store.set("message", "Проверяю список TikTok · страница " + pageNumber + " · найдено активных репостов: " + present.size());
+            updateNotification();
+            if (!page.hasMore) break;
+            if (page.cursor == null || page.cursor.equals(cursor)) {
+                throw new IllegalStateException("TikTok не предоставил новый курсор при проверке.");
+            }
+            cursor = page.cursor;
+            if (!interruptibleDelay(650 + RANDOM.nextInt(450), "deleting")) return;
+            if (pageNumber >= 5000) throw new IllegalStateException("Слишком длинный список для безопасной проверки. Очередь сохранена.");
+        }
+        if (!isMode("deleting")) return;
+        store.applyVerification(present);
+        int removed = store.getCount("removed");
+        int remaining = store.getCount("failed");
+        store.set("mode", "completed");
+        store.set("message", "Проверка завершена. Снято и подтверждено: " + removed + ". Осталось или требует проверки: " + remaining + ".");
+        updateNotification();
+        finishService();
     }
 
     private long retryDelay(int attempt) {
