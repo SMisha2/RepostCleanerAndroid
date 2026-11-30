@@ -263,6 +263,7 @@ public class MainActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
 
+        WebViewRequestBridge.attach(web);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
@@ -502,14 +503,25 @@ public class MainActivity extends Activity {
         refreshUi();
     }
 
+    private boolean backgroundTaskActive() {
+        if (store == null) return false;
+        String mode = store.get("mode", "idle");
+        return "scanning".equals(mode) || "deleting".equals(mode);
+    }
+
     @Override protected void onPause() {
-        if (web != null) web.onPause();
+        // Keep the authenticated page's JavaScript runtime alive while the
+        // foreground service is using it for browser-context TikTok requests.
+        if (web != null && !backgroundTaskActive()) web.onPause();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
         handler.removeCallbacks(ticker);
-        if (web != null) web.destroy();
+        if (web != null) {
+            WebViewRequestBridge.detach(web);
+            web.destroy();
+        }
         if (store != null) store.close();
         super.onDestroy();
     }
