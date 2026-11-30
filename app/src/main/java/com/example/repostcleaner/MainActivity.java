@@ -1,6 +1,7 @@
 package com.example.repostcleaner;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -99,7 +100,12 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         scan.setOnClickListener(v -> callJs("scan()"));
-        start.setOnClickListener(v -> callJs("start()"));
+        start.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Очистка репостов")
+                .setMessage("Начать снятие всех найденных репостов в открытом списке? Проверь, что это твой аккаунт.")
+                .setNegativeButton("Отмена", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("Начать", (dialog, which) -> callJs("start()"))
+                .show());
         pause.setOnClickListener(v -> callJs("togglePause()"));
         stop.setOnClickListener(v -> callJs("stop()"));
         pip.setOnClickListener(v -> enterPip());
