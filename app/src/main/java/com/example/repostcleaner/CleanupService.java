@@ -17,7 +17,6 @@ import org.json.JSONObject;
 import java.util.HashSet;
 import java.util.Random;
 import java.util.Set;
-import java.util.HashSet;
 
 public class CleanupService extends Service {
     public static final String ACTION_SCAN = "com.example.repostcleaner.SCAN";
@@ -188,6 +187,11 @@ public class CleanupService extends Service {
                 throw new IllegalStateException("TikTok не предоставил новый курсор. Сохранил уже найденные репосты.");
             }
             cursor = page.cursor;
+            if (pageNumber >= 5000) {
+                throw new TikTokApi.ApiException(
+                        "Достигнут предел безопасного сканирования (5000 страниц). Список помечен как неполный; очистка не запущена.",
+                        200, true, false);
+            }
             if (!interruptibleDelay(700 + RANDOM.nextInt(500), "scanning")) return;
         }
         if ("stopped".equals(store.get("mode", ""))) finishService();
@@ -229,9 +233,11 @@ public class CleanupService extends Service {
             while (isMode("deleting") && !removed) {
                 try {
                     api.removeRepost(id);
-                    store.mark(id, "removed", "");
+                    // A successful HTTP response is not proof that TikTok removed the repost.
+                    // Keep the row in "removing" until the final full-list verification.
+                    store.mark(id, "removing", "");
                     removed = true;
-                    store.set("message", "Снято репостов: " + store.get("removed", "0") + " из " + store.get("total", "0"));
+                    store.set("message", "Запрос отправлен. Итог будет засчитан только после проверки списка TikTok.");
                     updateNotification();
                 } catch (TikTokApi.ApiException e) {
                     if (e.safetyStop) throw e;
