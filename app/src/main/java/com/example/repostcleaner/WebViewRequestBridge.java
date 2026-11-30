@@ -72,12 +72,13 @@ public final class WebViewRequestBridge {
         PENDING.put(id, future);
 
         String requestOptions = "{method:" + JSONObject.quote(method) +
-                ",credentials:'include',cache:'no-store'," +
-                "headers:{'Accept':'application/json, text/plain, */*'}";
+                ",credentials:'include',cache:'no-store',headers:{" +
+                "'Accept':'application/json, text/plain, */*'";
         if ("POST".equalsIgnoreCase(method)) {
-            requestOptions += ",body:" + JSONObject.quote(body == null ? "" : body) +
-                    ",headers:{'Accept':'application/json, text/plain, */*'," +
-                    "'Content-Type':'application/x-www-form-urlencoded'}";
+            requestOptions += ",'Content-Type':'application/x-www-form-urlencoded'}" +
+                    ",body:" + JSONObject.quote(body == null ? "" : body);
+        } else {
+            requestOptions += "}";
         }
         requestOptions += "}";
 
@@ -110,7 +111,7 @@ public final class WebViewRequestBridge {
                 "var opts=" + requestOptions + ";" +
                 "window.fetch(u.toString(),opts).then(async function(r){" +
                 "var finalUrl=r.url||u.toString();var q=new URL(finalUrl,window.location.href).searchParams;" +
-                "var signed={msToken:q.has('msToken'),xBogus:q.has('X-Bogus'),xGnarly:q.has('X-Gnarly'),xDynosaur:q.has('X-Dynosaur'),webIdLastTime:q.has('WebIdLastTime')," +
+                "var signed={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
                 "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
                 "sdkWebmssdk:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler)};" +
                 "var t=await r.text();done({status:r.status,body:t,signed:signed});" +
