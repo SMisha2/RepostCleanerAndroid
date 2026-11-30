@@ -300,9 +300,10 @@ public class CleanupService extends Service {
 
             if (!isMode("deleting")) break;
             groupCount++;
-            long delay = 1100 + RANDOM.nextInt(900);
-            if (groupCount >= 40) {
-                delay += 5000 + RANDOM.nextInt(7000);
+            // Conservative pacing reduces burst traffic and is friendlier to weak networks.
+            long delay = 1800 + RANDOM.nextInt(1200);
+            if (groupCount >= 25) {
+                delay += 8000 + RANDOM.nextInt(7000);
                 groupCount = 0;
             }
             if (!interruptibleDelay(delay, "deleting")) break;
