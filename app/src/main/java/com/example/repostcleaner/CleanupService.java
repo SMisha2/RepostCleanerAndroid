@@ -131,7 +131,12 @@ public class CleanupService extends Service {
             if ("stopped".equals(store.get("mode", ""))) finishService();
             else updateNotification();
         } catch (TikTokApi.ApiException error) {
-            if (error.safetyStop) {
+            String currentMode = store.get("mode", "");
+            if ("stopped".equals(currentMode)) {
+                finishService();
+            } else if ("paused".equals(currentMode)) {
+                updateNotification();
+            } else if (error.safetyStop) {
                 store.pause(error.getMessage());
                 releaseWakeLock();
                 updateNotification();
@@ -142,10 +147,17 @@ public class CleanupService extends Service {
                 finishService();
             }
         } catch (Exception error) {
-            store.set("mode", "error");
-            store.set("message", "Ошибка: " + safeMessage(error));
-            updateNotification();
-            finishService();
+            String currentMode = store.get("mode", "");
+            if ("stopped".equals(currentMode)) {
+                finishService();
+            } else if ("paused".equals(currentMode)) {
+                updateNotification();
+            } else {
+                store.set("mode", "error");
+                store.set("message", "Ошибка: " + safeMessage(error));
+                updateNotification();
+                finishService();
+            }
         } finally {
             synchronized (this) { worker = null; }
             String mode = store.get("mode", "idle");
@@ -172,6 +184,10 @@ public class CleanupService extends Service {
         while (isMode("scanning")) {
             if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор. Сканирование остановлено.");
             TikTokApi.Page page = requestPageWithRetry(api, cursor, pageSize, "scanning");
+            if (!isMode("scanning")) {
+                if ("stopped".equals(store.get("mode", ""))) finishService();
+                return;
+            }
             pageNumber++;
             store.addPage(page.items, pageNumber, page.cursor);
             updateNotification();
