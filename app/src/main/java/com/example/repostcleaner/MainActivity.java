@@ -105,8 +105,6 @@ public class MainActivity extends Activity {
         hero.addView(mini);
         root.addView(hero);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(false);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(14), dp(2), dp(14), dp(12));
@@ -188,20 +186,19 @@ public class MainActivity extends Activity {
         networkHint.setPadding(dp(3), dp(10), dp(3), dp(8));
         content.addView(networkHint);
 
+        ScrollView dashboardScroll = new ScrollView(this);
+        dashboardScroll.setFillViewport(false);
+        dashboardScroll.addView(content);
+        root.addView(dashboardScroll, new LinearLayout.LayoutParams(-1, dp(410)));
+
         TextView browserTitle = text("ВХОД В TIKTOK", 9, MUTED, true);
-        browserTitle.setPadding(dp(3), dp(8), dp(3), dp(7));
-        content.addView(browserTitle);
+        browserTitle.setPadding(dp(18), dp(6), dp(18), dp(6));
+        root.addView(browserTitle, new LinearLayout.LayoutParams(-1, -2));
 
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
-        content.addView(web, new LinearLayout.LayoutParams(-1, dp(430)));
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        TextView foot = text("Для фоновой работы оставь уведомление Repost Cleaner включённым. На Xiaomi отключи ограничение батареи для приложения.", 10, MUTED, false);
-        foot.setPadding(dp(3), dp(11), dp(3), dp(12));
-        content.addView(foot);
-
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
 
         connectButton.setOnClickListener(v -> detectAccount(true));
@@ -473,8 +470,11 @@ public class MainActivity extends Activity {
                 modeState.setTextColor(MUTED);
             }
 
-            scanButton.setEnabled(!"scanning".equals(mode) && !"deleting".equals(mode));
-            deleteButton.setEnabled(("scanned".equals(mode) || "stopped".equals(mode) || "paused".equals(mode) || "completed".equals(mode)) && pending > 0);
+            String pausedFrom = store.get("paused_from", "");
+            boolean deletionPaused = ("paused".equals(mode) || "stopped".equals(mode)) && "deleting".equals(pausedFrom);
+            boolean scanActive = "scanning".equals(mode) || "deleting".equals(mode);
+            scanButton.setEnabled(!scanActive && !deletionPaused);
+            deleteButton.setEnabled("scanned".equals(mode) && pending > 0);
             deleteButton.setText(pending > 0 ? "2   Начать фоновую очистку · " + pending : "2   Начать фоновую очистку");
             pauseButton.setEnabled("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode) || "stopped".equals(mode));
             pauseButton.setText(("paused".equals(mode) || "stopped".equals(mode)) ? "Продолжить" : "Пауза");
