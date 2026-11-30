@@ -59,13 +59,16 @@ public final class WebViewRequestBridge {
         }
     }
 
-    public static JSONObject request(String url, String method, String body, long timeoutMs)
+    public static JSONObject request(String url, String method, String body, String expectedSecUid, long timeoutMs)
             throws IOException, JSONException, InterruptedException, TimeoutException {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw new IllegalStateException("WebView requests must not block the main thread.");
         }
         WebView target = webView;
         if (target == null) throw new IOException("TikTok browser context is unavailable. Reopen Repost Cleaner.");
+        if (expectedSecUid == null || expectedSecUid.trim().isEmpty()) {
+            throw new IOException("The scanned TikTok account is missing. Run a new scan.");
+        }
 
         String id = UUID.randomUUID().toString();
         CompletableFuture<String> future = new CompletableFuture<>();
@@ -82,7 +85,8 @@ public final class WebViewRequestBridge {
         }
         requestOptions += "}";
 
-        String script = "(function(){var id=" + JSONObject.quote(id) + ";" +
+        String script = "(function(){var id=" + JSONObject.quote(id) +
+                ";var expectedSecUid=" + JSONObject.quote(expectedSecUid) + ";" +
                 "var done=function(v){try{window.RepostCleanerBridge.onResult(id,JSON.stringify(v));}catch(e){}};" +
                 "try{" +
                 "var u=new URL(" + JSONObject.quote(url) + ",window.location.href);" +
@@ -99,6 +103,8 @@ public final class WebViewRequestBridge {
                 "tz_name:(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'),user_is_login:'true',webcast_language:lang};" +
                 "Object.keys(defaults).forEach(function(k){if(!u.searchParams.has(k))u.searchParams.set(k,defaults[k]);});" +
                 "var appData=window.__$UNIVERSAL_DATA$__||{};var scope=appData.__DEFAULT_SCOPE__||{};var appContext=scope['webapp.app-context']||{};" +
+                "var pageUser=appContext.user||{};" +
+                "if(!pageUser.secUid||pageUser.secUid!==expectedSecUid){throw new Error('The active TikTok account does not match the scanned account.');}" +
                 "var region=ck['store-country-code']||appContext.region||appContext.regionCode||'';" +
                 "var deviceId=ck.device_id||'';try{deviceId=deviceId||localStorage.getItem('device_id')||'';}catch(e){}" +
                 "if(region){if(!u.searchParams.has('region'))u.searchParams.set('region',region);if(!u.searchParams.has('priority_region'))u.searchParams.set('priority_region',region);}" +
