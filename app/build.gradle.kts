@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.repostcleaner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -30,7 +30,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Release build is also signed with the standard debug key for easy sideload testing.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
