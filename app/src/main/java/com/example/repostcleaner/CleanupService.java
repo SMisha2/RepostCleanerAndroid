@@ -214,7 +214,10 @@ public class CleanupService extends Service {
                         "Достигнут предел безопасного сканирования (5000 страниц). Список помечен как неполный; очистка не запущена.",
                         200, true, false);
             }
-            if (!interruptibleDelay(700 + RANDOM.nextInt(500), "scanning")) return;
+            if (!interruptibleDelay(700 + RANDOM.nextInt(500), "scanning")) {
+                if ("stopped".equals(store.get("mode", ""))) finishService();
+                return;
+            }
         }
         if ("stopped".equals(store.get("mode", ""))) finishService();
     }
@@ -256,7 +259,7 @@ public class CleanupService extends Service {
                 try {
                     api.removeRepost(id);
                     // A successful HTTP response is not proof that TikTok removed the repost.
-                    // Keep the row in "removing" until the final full-list verification.
+                    // Keep the row in "submitted" until the final full-list verification.
                     store.mark(id, "submitted", "");
                     removed = true;
                     store.set("message", "Запрос отправлен. Итог будет засчитан только после проверки списка TikTok.");
