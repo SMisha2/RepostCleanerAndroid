@@ -81,7 +81,9 @@ public final class TikTokApi {
         if (status == 403) throw new ApiException("TikTok отклонил запрос (403). Остановил работу для защиты аккаунта.", status, true, false);
         if (status == 429) throw new ApiException("TikTok ограничил частоту запросов (429). Остановил работу; попробуй позже.", status, true, false);
         if (status >= 500) throw new ApiException("Сервер TikTok временно недоступен (" + status + "). Повторю запрос.", status, false, true);
-        if (status >= 400) throw new ApiException("TikTok вернул HTTP " + status + ".", status, false, false);
+        if (status >= 400) throw new ApiException(
+                "TikTok вернул HTTP " + status + ". Остановил запросы, чтобы не повторять потенциально неверное действие.",
+                status, true, false);
         if (status < 0) throw new ApiException("Не удалось получить HTTP-статус ответа TikTok.", status, false, true);
 
         JSONObject requestSigning = envelope.optJSONObject("signed");
