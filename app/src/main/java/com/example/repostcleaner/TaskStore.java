@@ -180,8 +180,14 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     public synchronized void resetInterrupted() {
-        ContentValues cv = new ContentValues(); cv.put("status", "pending");
+        // A process can die after TikTok accepted a POST but before SQLite was
+        // updated. Never replay an item left in "removing": its outcome is unknown.
+        // Move it to "submitted" and let the full-list verification decide.
+        ContentValues cv = new ContentValues();
+        cv.put("status", "submitted");
+        cv.put("error", "Приложение было прервано во время запроса. Требуется сверка с полным списком TikTok.");
         getWritableDatabase().update("reposts", cv, "status='removing'", null);
+        refreshCounts();
     }
 
     public synchronized void mark(String id, String status, String error) {
@@ -206,19 +212,22 @@ public final class TaskStore extends SQLiteOpenHelper {
     public synchronized void applyVerification(Set<String> presentIds) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
-        try (Cursor c = db.rawQuery("SELECT video_id FROM reposts", null)) {
+        try (Cursor c = db.rawQuery(
+                "SELECT video_id FROM reposts WHERE status IN ('submitted','removing')", null)) {
             while (c.moveToNext()) {
                 String id = c.getString(0);
                 ContentValues cv = new ContentValues();
                 if (presentIds.contains(id)) {
                     cv.put("status", "failed");
-                    cv.put("error", "TikTok всё ещё показывает этот репост после проверки.");
+                    cv.put("error", "TikTok всё ещё показывает этот репост после полной проверки.");
                 } else {
                     cv.put("status", "removed");
                     cv.put("error", "");
                 }
                 db.update("reposts", cv, "video_id=?", new String[]{id});
             }
+            // Never infer success for an item whose removal request was not submitted.
+            // Existing "failed" rows remain failed even if they are absent from this list.
             put(db, "removed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='removed'", null)));
             put(db, "failed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='failed'", null)));
             put(db, "total", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts", null)));
