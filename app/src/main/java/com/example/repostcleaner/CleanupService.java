@@ -56,6 +56,11 @@ public class CleanupService extends Service {
             return START_STICKY;
         }
         if (ACTION_STOP.equals(action)) {
+            String beforeStop = store.get("mode", "deleting");
+            if ("scanning".equals(beforeStop) || "deleting".equals(beforeStop) || "paused".equals(beforeStop)) {
+                if ("paused".equals(beforeStop)) beforeStop = store.get("paused_from", "deleting");
+                store.set("paused_from", beforeStop);
+            }
             store.set("mode", "stopped");
             store.set("message", "Остановлено. Прогресс сохранён.");
             updateNotification();
@@ -112,6 +117,9 @@ public class CleanupService extends Service {
             else if ("deleting".equals(mode)) runDelete();
             else if ("stopped".equals(mode)) finishService();
             else if ("paused".equals(mode)) updateNotification();
+        } catch (InterruptedException stoppedOrPaused) {
+            // Pause/stop are persisted in SQLite; the queue can be resumed later.
+            updateNotification();
         } catch (TikTokApi.ApiException error) {
             if (error.safetyStop) {
                 store.pause(error.getMessage());
@@ -144,9 +152,11 @@ public class CleanupService extends Service {
         TikTokApi api = api();
         if (!api.hasSession()) throw new TikTokApi.ApiException("Сессия TikTok не найдена. Открой приложение и войди заново.", 401, true, false);
 
-        String cursor = "0";
+        String cursor = store.get("scan_cursor", "0");
         Set<String> visited = new HashSet<>();
-        int pageNumber = 0;
+        int pageNumber;
+        try { pageNumber = Integer.parseInt(store.get("scan_page", "0")); }
+        catch (NumberFormatException ignored) { pageNumber = 0; }
         int pageSize = 50;
         while (isMode("scanning")) {
             if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор. Сканирование остановлено.");
@@ -160,7 +170,7 @@ public class CleanupService extends Service {
                 } else throw e;
             }
             pageNumber++;
-            store.addPage(page.items, pageNumber);
+            store.addPage(page.items, pageNumber, page.cursor);
             updateNotification();
             if (!page.hasMore) {
                 store.set("mode", "scanned");
