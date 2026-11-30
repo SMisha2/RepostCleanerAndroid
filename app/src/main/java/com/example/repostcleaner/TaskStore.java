@@ -8,6 +8,7 @@ import android.content.ContentValues;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.util.Set;
 
 public final class TaskStore extends SQLiteOpenHelper {
     private static final String DB = "repost-cleaner.db";
@@ -181,6 +182,30 @@ public final class TaskStore extends SQLiteOpenHelper {
             put(db, "total", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts", null)));
             put(db, "removed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='removed'", null)));
             put(db, "failed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='failed'", null)));
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
+
+    public synchronized void applyVerification(Set<String> presentIds) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try (Cursor c = db.rawQuery("SELECT video_id FROM reposts", null)) {
+            while (c.moveToNext()) {
+                String id = c.getString(0);
+                ContentValues cv = new ContentValues();
+                if (presentIds.contains(id)) {
+                    cv.put("status", "failed");
+                    cv.put("error", "TikTok всё ещё показывает этот репост после проверки.");
+                } else {
+                    cv.put("status", "removed");
+                    cv.put("error", "");
+                }
+                db.update("reposts", cv, "video_id=?", new String[]{id});
+            }
+            put(db, "removed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='removed'", null)));
+            put(db, "failed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='failed'", null)));
+            put(db, "total", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts", null)));
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
