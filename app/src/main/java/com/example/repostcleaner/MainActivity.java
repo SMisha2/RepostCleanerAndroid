@@ -644,8 +644,8 @@ public class MainActivity extends Activity {
     }
 
     private void confirmCurrentAccountBeforeDelete() {
-        String expectedSecUid = store.get("sec_uid", "");
-        String expectedAccount = store.get("account", "");
+        String expectedSecUid = store.get("scan_sec_uid", "");
+        String expectedAccount = store.get("scan_account", "");
         if (web == null || !isTikTok(web.getUrl() == null ? "" : web.getUrl()) ||
                 expectedSecUid.isEmpty() || expectedAccount.isEmpty() || !sessionAvailable()) {
             Toast.makeText(this, "Не удалось подтвердить текущий аккаунт TikTok. Очистка не запущена.",
