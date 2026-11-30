@@ -83,9 +83,31 @@ public final class WebViewRequestBridge {
 
         String script = "(function(){var id=" + JSONObject.quote(id) + ";" +
                 "var done=function(v){try{window.RepostCleanerBridge.onResult(id,JSON.stringify(v));}catch(e){}};" +
-                "try{window.fetch(" + JSONObject.quote(url) + "," + requestOptions + ")" +
-                ".then(async function(r){var t=await r.text();done({status:r.status,body:t});})" +
-                ".catch(function(e){done({error:String(e)});});" +
+                "try{" +
+                "var u=new URL(" + JSONObject.quote(url) + ",window.location.href);" +
+                "if(u.pathname.indexOf('/api/repost/item_list/')!==-1){" +
+                "var ck={};(document.cookie||'').split(';').forEach(function(part){var p=part.trim();var n=p.indexOf('=');if(n>0){var k=p.slice(0,n);var v=p.slice(n+1);try{ck[k]=decodeURIComponent(v);}catch(e){ck[k]=v;}}});" +
+                "var ua=navigator.userAgent||'';var lang=navigator.language||'en-US';" +
+                "var defaults={app_language:lang,app_name:'tiktok_web',browser_language:lang,browser_name:'Mozilla'," +
+                "browser_online:String(navigator.onLine!==false),browser_platform:navigator.platform||'',browser_version:ua.replace(/^Mozilla\\//,'')," +
+                "channel:'tiktok_web',cookie_enabled:'true',data_collection_enabled:'true',device_platform:'web_pc'," +
+                "focus_state:String(document.hasFocus()),from_page:'user',history_len:String(Math.max(1,history.length))," +
+                "is_fullscreen:'false',is_page_visible:String(document.visibilityState!=='hidden'),language:lang," +
+                "screen_height:String(screen.height||0),screen_width:String(screen.width||0)," +
+                "tz_name:(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'),user_is_login:'true',webcast_language:lang};" +
+                "Object.keys(defaults).forEach(function(k){if(!u.searchParams.has(k))u.searchParams.set(k,defaults[k]);});" +
+                "if(ck.msToken&&!u.searchParams.has('msToken'))u.searchParams.set('msToken',ck.msToken);" +
+                "if(ck.odin_tt&&!u.searchParams.has('odinId'))u.searchParams.set('odinId',ck.odin_tt);" +
+                "if(!u.searchParams.has('WebIdLastTime'))u.searchParams.set('WebIdLastTime',String(Date.now()));" +
+                "}" +
+                "var opts=" + requestOptions + ";" +
+                "window.fetch(u.toString(),opts).then(async function(r){" +
+                "var finalUrl=r.url||u.toString();var q=new URL(finalUrl,window.location.href).searchParams;" +
+                "var signed={msToken:q.has('msToken'),xBogus:q.has('X-Bogus'),xGnarly:q.has('X-Gnarly'),xDynosaur:q.has('X-Dynosaur'),webIdLastTime:q.has('WebIdLastTime')," +
+                "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
+                "sdkWebmssdk:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler)};" +
+                "var t=await r.text();done({status:r.status,body:t,signed:signed});" +
+                "}).catch(function(e){done({error:String(e)});});" +
                 "}catch(e){done({error:String(e)});}})();";
 
         boolean posted = MAIN.post(() -> {
