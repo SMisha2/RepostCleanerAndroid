@@ -56,7 +56,6 @@ public final class TaskStore extends SQLiteOpenHelper {
         try {
             put(db, "mode", mode);
             put(db, "message", message);
-            if ("paused".equals(mode)) put(db, "paused_from", "deleting".equals(getInside(db, "mode")) ? "deleting" : "deleting");
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
@@ -98,12 +97,13 @@ public final class TaskStore extends SQLiteOpenHelper {
             put(db, "total", "0");
             put(db, "removed", "0");
             put(db, "failed", "0");
-            put(db, "cursor", "0");
+            put(db, "scan_cursor", "0");
+            put(db, "scan_page", "0");
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
 
-    public synchronized int addPage(JSONArray items, int page) {
+    public synchronized int addPage(JSONArray items, int page, String nextCursor) {
         SQLiteDatabase db = getWritableDatabase();
         int added = 0;
         db.beginTransaction();
@@ -126,7 +126,8 @@ public final class TaskStore extends SQLiteOpenHelper {
             }
             int total = count(db, "SELECT COUNT(*) FROM reposts", null);
             put(db, "total", String.valueOf(total));
-            put(db, "cursor", String.valueOf(page));
+            put(db, "scan_page", String.valueOf(page));
+            put(db, "scan_cursor", nextCursor);
             put(db, "message", "Найдено репостов: " + total);
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
@@ -156,8 +157,7 @@ public final class TaskStore extends SQLiteOpenHelper {
             }
             db.setTransactionSuccessful();
             return result;
-        } catch (Exception e) { return null; }
-        finally { db.endTransaction(); }
+        } finally { db.endTransaction(); }
     }
 
     public synchronized void resetInterrupted() {
