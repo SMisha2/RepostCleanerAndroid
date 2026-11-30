@@ -128,7 +128,8 @@ public class CleanupService extends Service {
             else if ("paused".equals(mode)) updateNotification();
         } catch (InterruptedException stoppedOrPaused) {
             // Pause/stop are persisted in SQLite; the queue can be resumed later.
-            updateNotification();
+            if ("stopped".equals(store.get("mode", ""))) finishService();
+            else updateNotification();
         } catch (TikTokApi.ApiException error) {
             if (error.safetyStop) {
                 store.pause(error.getMessage());
