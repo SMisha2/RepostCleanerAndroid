@@ -43,11 +43,14 @@ public final class TikTokApi {
     private final Context context;
     private final String secUid;
     private final String userAgent;
+    private final String profileReferer;
 
-    public TikTokApi(Context context, String secUid) {
+    public TikTokApi(Context context, String secUid, String account) {
         this.context = context.getApplicationContext();
         this.secUid = secUid;
         this.userAgent = WebSettings.getDefaultUserAgent(this.context);
+        String safeAccount = account == null ? "" : account.trim().replaceAll("[^A-Za-z0-9._]", "");
+        this.profileReferer = safeAccount.isEmpty() ? "https://www.tiktok.com/" : "https://www.tiktok.com/@" + safeAccount;
     }
 
     public boolean hasSession() {
@@ -76,7 +79,7 @@ public final class TikTokApi {
             connection.setRequestProperty("Accept", "application/json, text/plain, */*");
             connection.setRequestProperty("Accept-Language", "en-US,en;q=0.8");
             connection.setRequestProperty("Origin", "https://www.tiktok.com");
-            connection.setRequestProperty("Referer", referer == null ? "https://www.tiktok.com/" : referer);
+            connection.setRequestProperty("Referer", referer == null || "https://www.tiktok.com/".equals(referer) ? profileReferer : referer);
             connection.setRequestProperty("User-Agent", userAgent);
             connection.setRequestProperty("Cookie", sessionCookie);
             connection.setRequestProperty("Sec-Fetch-Dest", "empty");
@@ -115,15 +118,16 @@ public final class TikTokApi {
                 if ("POST".equals(method) && !json.has("status_code")) {
                     throw new ApiException("TikTok не подтвердил снятие репоста. Остановил очередь, чтобы не повторять действие вслепую.", status, true, false);
                 }
-                int code = json.optInt("status_code", 0);
+                int code = json.optInt("status_code", json.optInt("statusCode", 0));
                 if (code != 0) {
-                    String message = json.optString("status_msg", "TikTok отклонил действие (код " + code + ").");
+                    String message = json.optString("status_msg",
+                            json.optString("statusMsg", json.optString("message", "TikTok отклонил запрос (код " + code + ").")));
                     String lower = message.toLowerCase();
                     boolean safety = lower.contains("captcha") || lower.contains("verify") ||
                             lower.contains("risk") || lower.contains("too many") ||
                             lower.contains("rate") || lower.contains("temporarily") || lower.contains("restricted") || lower.contains("огранич") ||
                             lower.contains("провер") || lower.contains("част");
-                    throw new ApiException(message, status, safety, false);
+                    throw new ApiException("TikTok: " + message + " (код " + code + ").", status, safety, false);
                 }
                 return json;
             }
@@ -139,31 +143,63 @@ public final class TikTokApi {
     public Page listPage(String cursor, int count) throws Exception {
         String query = "aid=1988&count=" + count +
                 "&coverFormat=2&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
-                "&needPinnedItemIds=true&post_item_list_request_type=0&secUid=" +
-                URLEncoder.encode(secUid, "UTF-8");
+                "&from_page=user&needPinnedItemIds=true&post_item_list_request_type=0" +
+                "&user_is_login=true&secUid=" + URLEncoder.encode(secUid, "UTF-8");
         JSONObject response = request("https://www.tiktok.com/api/repost/item_list/?" + query,
                 "GET", "https://www.tiktok.com/");
-        JSONArray raw = response.optJSONArray("itemList");
-        if (raw == null || !response.has("hasMore")) {
-            throw new ApiException("Ответ TikTok не содержит корректный список репостов. Сканирование остановлено без удаления.", 200, true, false);
+        JSONObject payload = response;
+        JSONObject nested = response.optJSONObject("data");
+        if (nested != null) payload = nested;
+
+        JSONArray raw = payload.optJSONArray("itemList");
+        if (raw == null) raw = payload.optJSONArray("item_list");
+        if (raw == null) raw = payload.optJSONArray("aweme_list");
+        if (raw == null) {
+            StringBuilder keys = new StringBuilder();
+            java.util.Iterator<String> iterator = response.keys();
+            while (iterator.hasNext()) {
+                if (keys.length() > 0) keys.append(", ");
+                keys.append(iterator.next());
+            }
+            int code = response.optInt("status_code", response.optInt("statusCode", 0));
+            String detail = response.optString("status_msg",
+                    response.optString("statusMsg", response.optString("message", "")));
+            throw new ApiException(
+                    "TikTok вернул другой формат списка (HTTP 200, код " + code + "). " +
+                    (detail.isEmpty() ? "Поля ответа: " + keys : detail) +
+                    ". Ничего не удалено; проверь TikTok на наличие проверки безопасности и попробуй позже.",
+                    200, true, false);
         }
+
         JSONArray normalized = new JSONArray();
         for (int i = 0; i < raw.length(); i++) {
             JSONObject item = raw.optJSONObject(i);
             if (item == null) continue;
-            String id = item.optString("id", "");
+            String id = item.optString("id", item.optString("aweme_id", ""));
             JSONObject author = item.optJSONObject("author");
-            String creator = author == null ? "" : author.optString("uniqueId", "");
+            if (author == null) author = item.optJSONObject("authorInfo");
+            String creator = author == null ? "" : author.optString("uniqueId", author.optString("unique_id", ""));
             if (id.isEmpty() || creator.isEmpty()) continue;
             JSONObject safe = new JSONObject();
             safe.put("id", id);
             safe.put("creator", creator);
-            safe.put("description", item.optString("desc", ""));
+            safe.put("description", item.optString("desc", item.optString("description", "")));
             safe.put("url", "https://www.tiktok.com/@" + creator + "/video/" + id);
             normalized.put(safe);
         }
-        String next = response.has("cursor") ? String.valueOf(response.opt("cursor")) : cursor;
-        return new Page(normalized, next, response.optBoolean("hasMore", false));
+
+        String next = payload.has("cursor") ? String.valueOf(payload.opt("cursor")) : cursor;
+        boolean hasMore;
+        if (payload.has("hasMore")) {
+            hasMore = payload.optBoolean("hasMore", false);
+        } else if (payload.has("has_more")) {
+            hasMore = payload.optBoolean("has_more", false);
+        } else {
+            // Some TikTok responses omit the pagination flag. Only continue when
+            // the returned page is full and the opaque cursor actually advanced.
+            hasMore = raw.length() >= count && !next.equals(cursor);
+        }
+        return new Page(normalized, next, hasMore);
     }
 
     public void removeRepost(String videoId) throws Exception {
