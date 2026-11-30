@@ -297,33 +297,44 @@ public class MainActivity extends Activity {
     private void detectAccount(boolean showHint) {
         if (web == null || !isTikTok(web.getUrl() == null ? "" : web.getUrl()) || detecting) return;
         detecting = true;
-        String script = "(function(){try{var d=window.__$UNIVERSAL_DATA$__;var s=d&&d.__DEFAULT_SCOPE__&&d.__DEFAULT_SCOPE__['webapp.app-context'];return s&&s.user&&s.user.secUid?s.user.secUid:'';}catch(e){return '';}})()";
+        String script = "(function(){try{var d=window.__$UNIVERSAL_DATA$__;var s=d&&d.__DEFAULT_SCOPE__&&d.__DEFAULT_SCOPE__['webapp.app-context'];var u=s&&s.user;var m=location.pathname.match(/^\\/@([^/]+)/);return JSON.stringify({secUid:u&&u.secUid||'',account:u&&u.uniqueId||'',profile:m?decodeURIComponent(m[1]):''});}catch(e){return '{}';}})()";
         web.evaluateJavascript(script, value -> {
             detecting = false;
-            String secUid = "";
-            try {
-                Object decoded = new JSONTokener(value == null ? "null" : value).nextValue();
-                if (decoded instanceof String) secUid = (String) decoded;
-            } catch (Exception ignored) { }
-            String cookie = CookieManager.getInstance().getCookie("https://www.tiktok.com/");
-            boolean hasSession = cookie != null && (cookie.contains("sessionid=") || cookie.contains("sessionid_ss="));
-            if (!secUid.isEmpty() && hasSession) {
+            org.json.JSONObject context = parseContext(value);
+            String secUid = context.optString("secUid", "");
+            String account = context.optString("account", "");
+            String profile = context.optString("profile", "");
+            boolean ownProfile = !secUid.isEmpty() && !account.isEmpty() &&
+                    !profile.isEmpty() && profile.equalsIgnoreCase(account);
+            boolean hasSession = sessionAvailable();
+
+            if (ownProfile && hasSession) {
                 detectedSecUid = secUid;
                 store.set("sec_uid", secUid);
                 CookieManager.getInstance().flush();
-                accountState.setText("TikTok подключён · сессия хранится на этом телефоне");
+                accountState.setText("@" + account + " · аккаунт подключён");
                 accountState.setTextColor(0xff8adbb6);
             } else {
                 detectedSecUid = "";
                 if (showHint) {
-                    accountState.setText(hasSession
-                            ? "Сессия найдена. Открой свой профиль TikTok, затем нажми «Проверить вход»."
-                            : "Войди в TikTok в окне ниже, затем открой свой профиль.");
+                    String hint = !hasSession
+                            ? "Войди в TikTok во встроенном окне ниже."
+                            : "Открой собственный профиль TikTok, затем нажми «Проверить вход».";
+                    accountState.setText(hint);
                     accountState.setTextColor(0xffffc27a);
-                    Toast.makeText(this, "После входа открой свой профиль TikTok.", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, hint, Toast.LENGTH_LONG).show();
                 }
             }
         });
+    }
+
+    private org.json.JSONObject parseContext(String value) {
+        try {
+            Object decoded = new JSONTokener(value == null ? "null" : value).nextValue();
+            if (decoded instanceof String) return new org.json.JSONObject((String) decoded);
+            if (decoded instanceof org.json.JSONObject) return (org.json.JSONObject) decoded;
+        } catch (Exception ignored) { }
+        return new org.json.JSONObject();
     }
 
     private boolean sessionAvailable() {
@@ -332,16 +343,34 @@ public class MainActivity extends Activity {
     }
 
     private void startScan() {
-        detectAccount(false);
-        String secUid = detectedSecUid.isEmpty() ? store.get("sec_uid", "") : detectedSecUid;
-        if (secUid.isEmpty() || !sessionAvailable()) {
-            Toast.makeText(this, "Сначала войди в TikTok и нажми «Проверить вход».", Toast.LENGTH_LONG).show();
+        if (web == null || !isTikTok(web.getUrl() == null ? "" : web.getUrl())) {
+            Toast.makeText(this, "Сначала войди на TikTok и открой свой профиль.", Toast.LENGTH_LONG).show();
             return;
         }
-        CookieManager.getInstance().flush();
-        store.set("sec_uid", secUid);
-        startForegroundAction(CleanupService.ACTION_SCAN, secUid);
-        Toast.makeText(this, "Сканирование продолжится в фоне.", Toast.LENGTH_SHORT).show();
+        if (!sessionAvailable()) {
+            Toast.makeText(this, "Сначала войди в TikTok.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String script = "(function(){try{var d=window.__$UNIVERSAL_DATA$__;var s=d&&d.__DEFAULT_SCOPE__&&d.__DEFAULT_SCOPE__['webapp.app-context'];var u=s&&s.user;var m=location.pathname.match(/^\\/@([^/]+)/);return JSON.stringify({secUid:u&&u.secUid||'',account:u&&u.uniqueId||'',profile:m?decodeURIComponent(m[1]):''});}catch(e){return '{}';}})()";
+        web.evaluateJavascript(script, value -> {
+            org.json.JSONObject context = parseContext(value);
+            String secUid = context.optString("secUid", "");
+            String account = context.optString("account", "");
+            String profile = context.optString("profile", "");
+            if (secUid.isEmpty() || account.isEmpty() || profile.isEmpty() || !profile.equalsIgnoreCase(account)) {
+                accountState.setText("Открой именно свой профиль TikTok. Не запускай очистку с чужой страницы.");
+                accountState.setTextColor(0xffffc27a);
+                Toast.makeText(this, "Не удалось подтвердить, что открыт твой профиль.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            detectedSecUid = secUid;
+            store.set("sec_uid", secUid);
+            CookieManager.getInstance().flush();
+            accountState.setText("@" + account + " · аккаунт подключён");
+            accountState.setTextColor(0xff8adbb6);
+            startForegroundAction(CleanupService.ACTION_SCAN, secUid);
+            Toast.makeText(this, "Сканирование продолжится в фоне.", Toast.LENGTH_SHORT).show();
+        });
     }
 
     private void confirmDelete() {
@@ -460,6 +489,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (web != null) web.onResume();
+        handler.removeCallbacks(ticker);
         handler.post(ticker);
         refreshUi();
     }
