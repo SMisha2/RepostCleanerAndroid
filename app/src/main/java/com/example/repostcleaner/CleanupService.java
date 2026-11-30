@@ -1,0 +1,375 @@
+package com.example.repostcleaner;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.IBinder;
+
+import org.json.JSONObject;
+
+import java.util.HashSet;
+import java.util.Random;
+import java.util.Set;
+
+public class CleanupService extends Service {
+    public static final String ACTION_SCAN = "com.example.repostcleaner.SCAN";
+    public static final String ACTION_DELETE = "com.example.repostcleaner.DELETE";
+    public static final String ACTION_PAUSE = "com.example.repostcleaner.PAUSE";
+    public static final String ACTION_RESUME = "com.example.repostcleaner.RESUME";
+    public static final String ACTION_STOP = "com.example.repostcleaner.STOP";
+    public static final String EXTRA_SEC_UID = "sec_uid";
+
+    private static final String CHANNEL = "cleanup";
+    private static final int NOTIFICATION_ID = 4207;
+    private static final Random RANDOM = new Random();
+
+    private TaskStore store;
+    private Thread worker;
+    private volatile boolean destroyed = false;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        store = new TaskStore(getApplicationContext());
+        createChannel();
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? "" : intent.getAction();
+
+        if (ACTION_PAUSE.equals(action)) {
+            store.pause("Пауза. Очередь сохранена на телефоне.");
+            updateNotification();
+            return START_STICKY;
+        }
+        if (ACTION_RESUME.equals(action)) {
+            String mode = store.resume();
+            if ("scanning".equals(mode) || "deleting".equals(mode)) {
+                enterForeground();
+                startWorker();
+            }
+            return START_STICKY;
+        }
+        if (ACTION_STOP.equals(action)) {
+            store.set("mode", "stopped");
+            store.set("message", "Остановлено. Прогресс сохранён.");
+            updateNotification();
+            startWorker();
+            return START_STICKY;
+        }
+        if (ACTION_SCAN.equals(action)) {
+            String secUid = intent.getStringExtra(EXTRA_SEC_UID);
+            if (secUid == null || secUid.trim().isEmpty()) {
+                store.set("message", "Не удалось определить аккаунт TikTok. Войди и попробуй снова.");
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            store.beginScan(secUid);
+            enterForeground();
+            startWorker();
+            return START_STICKY;
+        }
+        if (ACTION_DELETE.equals(action)) {
+            if (store.getCount(null) == 0) {
+                store.set("message", "Сначала просканируй репосты.");
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            store.resetInterrupted();
+            store.set("mode", "deleting");
+            store.set("message", "Удаление запущено. Можно свернуть приложение.");
+            enterForeground();
+            startWorker();
+            return START_STICKY;
+        }
+
+        String mode = store.get("mode", "idle");
+        if ("scanning".equals(mode) || "deleting".equals(mode)) {
+            enterForeground();
+            startWorker();
+            return START_STICKY;
+        }
+        return START_NOT_STICKY;
+    }
+
+    private void startWorker() {
+        synchronized (this) {
+            if (worker != null && worker.isAlive()) return;
+            worker = new Thread(this::runTask, "repost-cleanup-worker");
+            worker.start();
+        }
+    }
+
+    private void runTask() {
+        try {
+            String mode = store.get("mode", "idle");
+            if ("scanning".equals(mode)) runScan();
+            else if ("deleting".equals(mode)) runDelete();
+            else if ("stopped".equals(mode)) finishService();
+            else if ("paused".equals(mode)) updateNotification();
+        } catch (TikTokApi.ApiException error) {
+            if (error.safetyStop) {
+                store.pause(error.getMessage());
+                updateNotification();
+            } else {
+                store.set("mode", "error");
+                store.set("message", error.getMessage());
+                updateNotification();
+                finishService();
+            }
+        } catch (Exception error) {
+            store.set("mode", "error");
+            store.set("message", "Ошибка: " + safeMessage(error));
+            updateNotification();
+            finishService();
+        } finally {
+            synchronized (this) { worker = null; }
+            String mode = store.get("mode", "idle");
+            if ("scanning".equals(mode) || "deleting".equals(mode)) startWorker();
+        }
+    }
+
+    private TikTokApi api() {
+        String secUid = store.get("sec_uid", "");
+        if (secUid.isEmpty()) throw new IllegalStateException("Нет идентификатора аккаунта. Войди в TikTok заново.");
+        return new TikTokApi(getApplicationContext(), secUid);
+    }
+
+    private void runScan() throws Exception {
+        TikTokApi api = api();
+        if (!api.hasSession()) throw new TikTokApi.ApiException("Сессия TikTok не найдена. Открой приложение и войди заново.", 401, true, false);
+
+        String cursor = "0";
+        Set<String> visited = new HashSet<>();
+        int pageNumber = 0;
+        int pageSize = 50;
+        while (isMode("scanning")) {
+            if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор. Сканирование остановлено.");
+            TikTokApi.Page page;
+            try {
+                page = requestPageWithRetry(api, cursor, pageSize, "scanning");
+            } catch (TikTokApi.ApiException e) {
+                if (e.httpCode == 400 && pageSize == 50) {
+                    pageSize = 30;
+                    page = requestPageWithRetry(api, cursor, pageSize, "scanning");
+                } else throw e;
+            }
+            pageNumber++;
+            store.addPage(page.items, pageNumber);
+            updateNotification();
+            if (!page.hasMore) {
+                store.set("mode", "scanned");
+                store.set("message", "Сканирование завершено. Найдено репостов: " + store.getCount(null));
+                updateNotification();
+                finishService();
+                return;
+            }
+            if (page.cursor == null || page.cursor.equals(cursor)) {
+                throw new IllegalStateException("TikTok не предоставил новый курсор. Сохранил уже найденные репосты.");
+            }
+            cursor = page.cursor;
+            if (!interruptibleDelay(700 + RANDOM.nextInt(500), "scanning")) return;
+        }
+        if ("stopped".equals(store.get("mode", ""))) finishService();
+    }
+
+    private TikTokApi.Page requestPageWithRetry(TikTokApi api, String cursor, int pageSize, String expectedMode) throws Exception {
+        int attempt = 0;
+        while (isMode(expectedMode)) {
+            try {
+                return api.listPage(cursor, pageSize);
+            } catch (TikTokApi.ApiException e) {
+                if (e.safetyStop || !e.retryable) throw e;
+                long delay = retryDelay(attempt++);
+                store.set("message", e.getMessage() + " Повтор через " + (delay / 1000) + " сек.");
+                updateNotification();
+                if (!interruptibleDelay(delay, expectedMode)) throw new InterruptedException("Работа поставлена на паузу.");
+            }
+        }
+        throw new InterruptedException("Работа остановлена.");
+    }
+
+    private void runDelete() throws Exception {
+        TikTokApi api = api();
+        if (!api.hasSession()) throw new TikTokApi.ApiException("Сессия TikTok истекла. Войди в аккаунт заново.", 401, true, false);
+
+        store.resetInterrupted();
+        int groupCount = 0;
+        while (isMode("deleting")) {
+            JSONObject item = store.nextPending();
+            if (item == null) {
+                store.set("mode", "completed");
+                store.set("message", "Готово. Подтверждено снятие " + store.get("removed", "0") + " репостов.");
+                updateNotification();
+                finishService();
+                return;
+            }
+
+            String id = item.optString("id", "");
+            if (id.isEmpty()) continue;
+            boolean removed = false;
+            int attempt = 0;
+            while (isMode("deleting") && !removed) {
+                try {
+                    api.removeRepost(id);
+                    store.mark(id, "removed", "");
+                    removed = true;
+                    store.set("message", "Снято репостов: " + store.get("removed", "0") + " из " + store.get("total", "0"));
+                    updateNotification();
+                } catch (TikTokApi.ApiException e) {
+                    if (e.safetyStop) throw e;
+                    if (e.retryable) {
+                        long delay = retryDelay(attempt++);
+                        store.set("message", e.getMessage() + " Повтор через " + (delay / 1000) + " сек.");
+                        updateNotification();
+                        if (!interruptibleDelay(delay, "deleting")) return;
+                    } else {
+                        store.mark(id, "failed", e.getMessage());
+                        store.set("message", "Один элемент пропущен: " + e.getMessage());
+                        updateNotification();
+                        removed = true;
+                    }
+                }
+            }
+
+            if (!isMode("deleting")) break;
+            groupCount++;
+            long delay = 1100 + RANDOM.nextInt(900);
+            if (groupCount >= 40) {
+                delay += 5000 + RANDOM.nextInt(7000);
+                groupCount = 0;
+            }
+            if (!interruptibleDelay(delay, "deleting")) break;
+        }
+        if ("stopped".equals(store.get("mode", ""))) finishService();
+    }
+
+    private long retryDelay(int attempt) {
+        int exponent = Math.min(attempt, 8);
+        long base = Math.min(300_000L, 3000L * (1L << exponent));
+        return base + RANDOM.nextInt(1500);
+    }
+
+    private boolean interruptibleDelay(long duration, String expectedMode) throws InterruptedException {
+        long end = System.currentTimeMillis() + duration;
+        while (System.currentTimeMillis() < end) {
+            if (!isMode(expectedMode)) return false;
+            Thread.sleep(Math.min(500, Math.max(50, end - System.currentTimeMillis())));
+        }
+        return isMode(expectedMode);
+    }
+
+    private boolean isMode(String expected) {
+        return !destroyed && expected.equals(store.get("mode", ""));
+    }
+
+    private void enterForeground() {
+        Notification notification = buildNotification();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+    }
+
+    private void updateNotification() {
+        NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+    }
+
+    private Notification buildNotification() {
+        String mode = store.get("mode", "idle");
+        String message = store.get("message", "Repost Cleaner");
+        int total = store.getCount(null);
+        int removed = store.getCount("removed");
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL)
+                : new Notification.Builder(this);
+
+        Intent open = new Intent(this, MainActivity.class);
+        PendingIntent openPending = PendingIntent.getActivity(this, 1, open, pendingFlags());
+        builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Repost Cleaner")
+                .setContentText(message)
+                .setStyle(new Notification.BigTextStyle().bigText(message))
+                .setContentIntent(openPending)
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false);
+
+        if ("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode)) {
+            builder.setOngoing(true);
+            if ("deleting".equals(mode) && total > 0) builder.setProgress(total, Math.min(removed, total), false);
+            else if ("scanning".equals(mode)) builder.setProgress(0, 0, true);
+            if ("paused".equals(mode)) {
+                builder.addAction(new Notification.Action.Builder(
+                        android.R.drawable.ic_media_play, "Продолжить", servicePending(ACTION_RESUME)).build());
+            } else {
+                builder.addAction(new Notification.Action.Builder(
+                        android.R.drawable.ic_media_pause, "Пауза", servicePending(ACTION_PAUSE)).build());
+            }
+            builder.addAction(new Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel, "Стоп", servicePending(ACTION_STOP)).build());
+        } else {
+            builder.setOngoing(false);
+            builder.setAutoCancel(true);
+        }
+        return builder.build();
+    }
+
+    private PendingIntent servicePending(String action) {
+        Intent intent = new Intent(this, CleanupService.class).setAction(action);
+        int request = ACTION_PAUSE.equals(action) ? 2 : ACTION_RESUME.equals(action) ? 3 : 4;
+        return PendingIntent.getService(this, request, intent, pendingFlags());
+    }
+
+    private int pendingFlags() {
+        return PendingIntent.FLAG_UPDATE_CURRENT |
+                (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+    }
+
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL, "Очистка репостов", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Показывает ход сканирования и снятия репостов TikTok");
+            channel.setShowBadge(false);
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            manager.createNotificationChannel(channel);
+        }
+    }
+
+    private String safeMessage(Throwable error) {
+        String message = error == null ? "" : error.getMessage();
+        return message == null || message.trim().isEmpty() ? "неизвестная ошибка" : message;
+    }
+
+    private void finishService() {
+        stopForeground(true);
+        stopSelf();
+    }
+
+    @Override public void onTimeout(int startId, int foregroundServiceType) {
+        store.pause("Android ограничил длительность фоновой синхронизации. Прогресс сохранён — нажми «Продолжить».");
+        stopForeground(true);
+        stopSelf();
+    }
+
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        // Keep the user-started foreground cleanup alive when the task is swiped away.
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override public void onDestroy() {
+        destroyed = true;
+        Thread running = worker;
+        if (running != null) running.interrupt();
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}
