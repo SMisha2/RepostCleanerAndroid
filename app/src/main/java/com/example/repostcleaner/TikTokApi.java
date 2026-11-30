@@ -57,7 +57,7 @@ public final class TikTokApi {
         JSONObject envelope;
         try {
             envelope = WebViewRequestBridge.request(endpoint, method,
-                    "POST".equals(method) ? "" : null, 45000L);
+                    "POST".equals(method) ? "" : null, secUid, 45000L);
         } catch (SocketTimeoutException timeout) {
             throw new ApiException("TikTok не ответил вовремя. Повторю запрос позже.", -1, false, true);
         } catch (java.util.concurrent.TimeoutException timeout) {
@@ -66,8 +66,14 @@ public final class TikTokApi {
             Thread.currentThread().interrupt();
             throw new ApiException("Запрос TikTok был прерван. Прогресс сохранён.", -1, false, true);
         } catch (java.io.IOException io) {
+            String detail = io.getMessage() == null ? "" : io.getMessage();
+            if (detail.contains("does not match the scanned account") ||
+                    detail.contains("scanned TikTok account is missing")) {
+                throw new ApiException("Открытый аккаунт TikTok не совпадает с аккаунтом исходного сканирования. Очистка приостановлена; переключись на правильный аккаунт.",
+                        -1, true, false);
+            }
             throw new ApiException("Не удалось выполнить запрос в открытой странице TikTok: " +
-                    io.getMessage(), -1, false, true);
+                    detail, -1, false, true);
         }
 
         int status = envelope.optInt("status", -1);
