@@ -155,7 +155,7 @@ public class CleanupService extends Service {
     private TikTokApi api() {
         String secUid = store.get("sec_uid", "");
         if (secUid.isEmpty()) throw new IllegalStateException("Нет идентификатора аккаунта. Войди в TikTok заново.");
-        return new TikTokApi(getApplicationContext(), secUid, store.get("account", ""));
+        return new TikTokApi(secUid);
     }
 
     private void runScan() throws Exception {
