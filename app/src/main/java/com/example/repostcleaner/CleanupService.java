@@ -162,7 +162,7 @@ public class CleanupService extends Service {
         int pageNumber;
         try { pageNumber = Integer.parseInt(store.get("scan_page", "0")); }
         catch (NumberFormatException ignored) { pageNumber = 0; }
-        int pageSize = 50;
+        int pageSize = 30;
         while (isMode("scanning")) {
             if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор. Сканирование остановлено.");
             TikTokApi.Page page;
@@ -271,7 +271,7 @@ public class CleanupService extends Service {
         int pageNumber = 0;
         while (isMode("deleting")) {
             if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор при проверке.");
-            TikTokApi.Page page = requestPageWithRetry(api, cursor, 50, "deleting");
+            TikTokApi.Page page = requestPageWithRetry(api, cursor, 30, "deleting");
             pageNumber++;
             for (int i = 0; i < page.items.length(); i++) {
                 JSONObject item = page.items.optJSONObject(i);
