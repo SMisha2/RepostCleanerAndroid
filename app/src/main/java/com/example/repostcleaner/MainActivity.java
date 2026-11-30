@@ -65,12 +65,14 @@ public class MainActivity extends Activity {
     private View browserPage;
     private String detectedSecUid = "";
     private boolean detecting = false;
+    private boolean activityVisible = false;
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
+            if (!activityVisible || isFinishing()) return;
             refreshUi();
             detectAccount(false);
-            if (!isFinishing()) handler.postDelayed(this, 1600);
+            handler.postDelayed(this, 1600);
         }
     };
 
@@ -800,6 +802,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        activityVisible = true;
         if (web != null) web.onResume();
         handler.removeCallbacks(ticker);
         handler.post(ticker);
@@ -818,6 +821,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        activityVisible = false;
+        handler.removeCallbacks(ticker);
         // Persist TikTok's WebView session locally before the activity is backgrounded.
         if (web != null) {
             CookieManager.getInstance().flush();
