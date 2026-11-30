@@ -46,7 +46,9 @@ public class CleanupService extends Service {
 
         if (ACTION_PAUSE.equals(action)) {
             store.pause("Пауза. Очередь сохранена на телефоне.");
-            releaseWakeLock();
+            // Do not drop the CPU lock while an in-flight request is still resolving.
+            // The worker releases it as soon as it reaches a safe pause boundary.
+            if (worker == null || !worker.isAlive()) releaseWakeLock();
             updateNotification();
             return START_STICKY;
         }
@@ -161,6 +163,7 @@ public class CleanupService extends Service {
         } finally {
             synchronized (this) { worker = null; }
             String mode = store.get("mode", "idle");
+            if ("paused".equals(mode)) releaseWakeLock();
             if (!destroyed && ("scanning".equals(mode) || "deleting".equals(mode))) startWorker();
         }
     }
