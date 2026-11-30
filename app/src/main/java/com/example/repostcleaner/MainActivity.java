@@ -390,7 +390,7 @@ public class MainActivity extends Activity {
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
-                "В очереди: " + (store.getCount("pending") + store.getCount("removing")) + "\n" +
+                "В очереди: " + (store.getCount("pending") + store.getCount("removing") + store.getCount("submitted")) + "\n" +
                 "Ошибки: " + store.getCount("failed") + "\n" +
                 "Сообщение: " + store.get("message", "");
         new AlertDialog.Builder(this)
@@ -627,7 +627,7 @@ public class MainActivity extends Activity {
 
     private void confirmDelete() {
         int total = store.getCount(null);
-        int pending = store.getCount("pending") + store.getCount("removing");
+        int pending = store.getCount("pending") + store.getCount("removing") + store.getCount("submitted");
         if (pending == 0) {
             Toast.makeText(this, "Сначала просканируй репосты.", Toast.LENGTH_SHORT).show();
             return;
@@ -729,15 +729,18 @@ public class MainActivity extends Activity {
             int total = store.getCount(null);
             int removed = store.getCount("removed");
             int failed = store.getCount("failed");
-            int pending = store.getCount("pending") + store.getCount("removing");
+            int pending = store.getCount("pending") + store.getCount("removing") + store.getCount("submitted");
 
             foundState.setText(String.valueOf(total));
             removedState.setText(String.valueOf(removed));
             pendingState.setText(String.valueOf(pending));
             failedState.setText(String.valueOf(failed));
             countState.setText(removed + " из " + total);
-            progress.setProgress(total <= 0 ? 0 : Math.min(100, removed * 100 / total));
+            int submitted = store.getCount("submitted");
+            int processed = removed + submitted;
+            progress.setProgress(total <= 0 ? 0 : Math.min(100, processed * 100 / total));
             messageState.setText(store.get("message", "Сначала запусти сканирование.") +
+                    (submitted > 0 ? "\nОжидают подтверждения TikTok: " + submitted + "." : "") +
                     (failed > 0 ? "\nПроблемных элементов: " + failed + ". Открой список ошибок для подробностей." : ""));
             errorsButton.setVisibility(failed > 0 ? View.VISIBLE : View.GONE);
 
