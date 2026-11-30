@@ -104,7 +104,7 @@ public class CleanupService extends Service {
 
     private void startWorker() {
         synchronized (this) {
-            if (worker != null && worker.isAlive()) return;
+            if (destroyed || (worker != null && worker.isAlive())) return;
             worker = new Thread(this::runTask, "repost-cleanup-worker");
             worker.start();
         }
@@ -138,7 +138,7 @@ public class CleanupService extends Service {
         } finally {
             synchronized (this) { worker = null; }
             String mode = store.get("mode", "idle");
-            if ("scanning".equals(mode) || "deleting".equals(mode)) startWorker();
+            if (!destroyed && ("scanning".equals(mode) || "deleting".equals(mode))) startWorker();
         }
     }
 
@@ -359,13 +359,13 @@ public class CleanupService extends Service {
     }
 
     private void finishService() {
-        stopForeground(true);
+        stopForeground(Service.STOP_FOREGROUND_DETACH);
         stopSelf();
     }
 
     @Override public void onTimeout(int startId, int foregroundServiceType) {
         store.pause("Android ограничил длительность фоновой синхронизации. Прогресс сохранён — нажми «Продолжить».");
-        stopForeground(true);
+        stopForeground(Service.STOP_FOREGROUND_DETACH);
         stopSelf();
     }
 
