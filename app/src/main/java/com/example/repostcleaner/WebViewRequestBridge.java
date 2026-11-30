@@ -92,10 +92,16 @@ public final class WebViewRequestBridge {
                 "browser_online:String(navigator.onLine!==false),browser_platform:navigator.platform||'',browser_version:ua.replace(/^Mozilla\\//,'')," +
                 "channel:'tiktok_web',cookie_enabled:'true',data_collection_enabled:'true',device_platform:'web_pc'," +
                 "focus_state:String(document.hasFocus()),from_page:'user',history_len:String(Math.max(1,history.length))," +
-                "is_fullscreen:'false',is_page_visible:String(document.visibilityState!=='hidden'),language:lang," +
-                "screen_height:String(screen.height||0),screen_width:String(screen.width||0)," +
+                "is_fullscreen:'false',is_page_visible:String(document.visibilityState!=='hidden'),language:lang,os:plat," +
+                "referer:'',screen_height:String(screen.height||0),screen_width:String(screen.width||0)," +
                 "tz_name:(Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'),user_is_login:'true',webcast_language:lang};" +
                 "Object.keys(defaults).forEach(function(k){if(!u.searchParams.has(k))u.searchParams.set(k,defaults[k]);});" +
+                "var appData=window.__$UNIVERSAL_DATA$__||{};var scope=appData.__DEFAULT_SCOPE__||{};var appContext=scope['webapp.app-context']||{};" +
+                "var region=ck['store-country-code']||appContext.region||appContext.regionCode||'';" +
+                "var deviceId=ck.device_id||'';try{deviceId=deviceId||localStorage.getItem('device_id')||'';}catch(e){}" +
+                "if(region){if(!u.searchParams.has('region'))u.searchParams.set('region',region);if(!u.searchParams.has('priority_region'))u.searchParams.set('priority_region',region);}" +
+                "if(deviceId&&!u.searchParams.has('device_id'))u.searchParams.set('device_id',deviceId);" +
+                "if(ck.s_v_web_id&&!u.searchParams.has('verifyFp'))u.searchParams.set('verifyFp',ck.s_v_web_id);" +
                 "if(ck.msToken&&!u.searchParams.has('msToken'))u.searchParams.set('msToken',ck.msToken);" +
                 "if(ck.odin_tt&&!u.searchParams.has('odinId'))u.searchParams.set('odinId',ck.odin_tt);" +
                 "if(!u.searchParams.has('WebIdLastTime'))u.searchParams.set('WebIdLastTime',String(Date.now()));" +
