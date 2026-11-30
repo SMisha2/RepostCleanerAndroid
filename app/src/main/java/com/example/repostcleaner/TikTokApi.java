@@ -86,6 +86,13 @@ public final class TikTokApi {
         }
 
         int status = envelope.optInt("status", -1);
+        if (status == 401) throw new ApiException("TikTok завершил сессию. Войди в аккаунт заново.", status, true, false);
+        if (status == 403) throw new ApiException("TikTok отклонил запрос (403). Остановил работу для защиты аккаунта.", status, true, false);
+        if (status == 429) throw new ApiException("TikTok ограничил частоту запросов (429). Остановил работу; попробуй позже.", status, true, false);
+        if (status >= 500) throw new ApiException("Сервер TikTok временно недоступен (" + status + "). Повторю запрос.", status, false, true);
+        if (status >= 400) throw new ApiException("TikTok вернул HTTP " + status + ".", status, false, false);
+        if (status < 0) throw new ApiException("Не удалось получить HTTP-статус ответа TikTok.", status, false, true);
+
         JSONObject requestSigning = envelope.optJSONObject("signed");
         if (requestSigning == null ||
                 !requestSigning.optBoolean("xGnarly", false) ||
@@ -100,13 +107,6 @@ public final class TikTokApi {
                     state + "). Действие остановлено без удаления.",
                     status, true, false);
         }
-        if (status == 401) throw new ApiException("TikTok завершил сессию. Войди в аккаунт заново.", status, true, false);
-        if (status == 403) throw new ApiException("TikTok отклонил запрос (403). Остановил работу для защиты аккаунта.", status, true, false);
-        if (status == 429) throw new ApiException("TikTok ограничил частоту запросов (429). Остановил работу; попробуй позже.", status, true, false);
-        if (status >= 500) throw new ApiException("Сервер TikTok временно недоступен (" + status + "). Повторю запрос.", status, false, true);
-        if (status >= 400) throw new ApiException("TikTok вернул HTTP " + status + ".", status, false, false);
-        if (status < 0) throw new ApiException("Не удалось получить HTTP-статус ответа TikTok.", status, false, true);
-
         String responseBody = envelope.optString("body", "");
         if (responseBody.length() > 2 * 1024 * 1024) {
             throw new ApiException("Ответ TikTok неожиданно большой. Остановил обработку.", status, true, false);
