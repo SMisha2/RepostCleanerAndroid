@@ -85,7 +85,7 @@ public final class WebViewRequestBridge {
                 "var done=function(v){try{window.RepostCleanerBridge.onResult(id,JSON.stringify(v));}catch(e){}};" +
                 "try{" +
                 "var u=new URL(" + JSONObject.quote(url) + ",window.location.href);" +
-                "if(u.pathname.indexOf('/api/repost/item_list/')!==-1){" +
+                "if(u.pathname.indexOf('/api/repost/item_list/')!==-1||u.pathname.indexOf('/tiktok/v1/upvote/delete')!==-1){" +
                 "var ck={};(document.cookie||'').split(';').forEach(function(part){var p=part.trim();var n=p.indexOf('=');if(n>0){var k=p.slice(0,n);var v=p.slice(n+1);try{ck[k]=decodeURIComponent(v);}catch(e){ck[k]=v;}}});" +
                 "var ua=navigator.userAgent||'';var lang=navigator.language||'en-US';" +
                 "var defaults={app_language:lang,app_name:'tiktok_web',browser_language:lang,browser_name:'Mozilla'," +
