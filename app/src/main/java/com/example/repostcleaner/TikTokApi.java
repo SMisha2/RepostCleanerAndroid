@@ -79,7 +79,11 @@ public final class TikTokApi {
                     -1, ambiguous, !ambiguous, ambiguous);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new ApiException("Запрос TikTok был прерван. Прогресс сохранён.", -1, false, true);
+            boolean ambiguous = "POST".equals(method);
+            throw new ApiException(ambiguous
+                    ? "Ожидание было прервано после отправки запроса снятия. Результат неизвестен; автоматический повтор запрещён."
+                    : "Запрос TikTok был прерван. Прогресс сохранён.",
+                    -1, ambiguous, !ambiguous, ambiguous);
         } catch (java.io.IOException io) {
             String detail = io.getMessage() == null ? "" : io.getMessage();
             if (detail.contains("does not match the scanned account") ||
