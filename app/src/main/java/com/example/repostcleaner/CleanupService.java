@@ -126,6 +126,7 @@ public class CleanupService extends Service {
         } catch (TikTokApi.ApiException error) {
             if (error.safetyStop) {
                 store.pause(error.getMessage());
+                releaseWakeLock();
                 updateNotification();
             } else {
                 store.set("mode", "error");
@@ -386,6 +387,7 @@ public class CleanupService extends Service {
 
     @Override public void onTimeout(int startId, int foregroundServiceType) {
         store.pause("Android ограничил длительность фоновой синхронизации. Прогресс сохранён — нажми «Продолжить».");
+        releaseWakeLock();
         stopForeground(Service.STOP_FOREGROUND_DETACH);
         stopSelf();
     }
