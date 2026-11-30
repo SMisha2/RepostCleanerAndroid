@@ -1,20 +1,11 @@
 package com.example.repostcleaner;
 
-import android.content.Context;
 import android.webkit.CookieManager;
-import android.webkit.WebSettings;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.SocketTimeoutException;
-import java.net.URL;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 public final class TikTokApi {
@@ -40,17 +31,10 @@ public final class TikTokApi {
     }
 
     private static final Pattern SESSION = Pattern.compile("(^|;\\s*)(sessionid|sessionid_ss)=");
-    private final Context context;
     private final String secUid;
-    private final String userAgent;
-    private final String profileReferer;
 
-    public TikTokApi(Context context, String secUid, String account) {
-        this.context = context.getApplicationContext();
-        this.secUid = secUid;
-        this.userAgent = WebSettings.getDefaultUserAgent(this.context);
-        String safeAccount = account == null ? "" : account.trim().replaceAll("[^A-Za-z0-9._]", "");
-        this.profileReferer = safeAccount.isEmpty() ? "https://www.tiktok.com/" : "https://www.tiktok.com/@" + safeAccount;
+    public TikTokApi(String secUid) {
+        this.secUid = secUid == null ? "" : secUid.trim();
     }
 
     public boolean hasSession() {
@@ -66,7 +50,7 @@ public final class TikTokApi {
         return value;
     }
 
-    private JSONObject request(String endpoint, String method, String referer) throws Exception {
+    private JSONObject request(String endpoint, String method) throws Exception {
         cookie(); // Confirm that the signed-in TikTok session still exists.
 
         JSONObject envelope;
@@ -144,7 +128,7 @@ public final class TikTokApi {
                 "&from_page=user&needPinnedItemIds=true&post_item_list_request_type=0" +
                 "&user_is_login=true&secUid=" + URLEncoder.encode(secUid, "UTF-8");
         JSONObject response = request("https://www.tiktok.com/api/repost/item_list/?" + query,
-                "GET", "https://www.tiktok.com/");
+                "GET");
 
         JSONObject payload = response;
         JSONObject nested = response.optJSONObject("data");
@@ -233,6 +217,6 @@ public final class TikTokApi {
     public void removeRepost(String videoId) throws Exception {
         String query = "aid=1988&item_id=" + URLEncoder.encode(videoId, "UTF-8");
         request("https://www.tiktok.com/tiktok/v1/upvote/delete?" + query,
-                "POST", "https://www.tiktok.com/");
+                "POST");
     }
 }
