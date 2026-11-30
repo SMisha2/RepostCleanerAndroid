@@ -637,13 +637,41 @@ public class MainActivity extends Activity {
                 .setMessage("Будет снято до " + pending + " найденных репостов с твоего профиля. Очередь сохранится на телефоне. Можно свернуть приложение; в уведомлении будут кнопки управления.")
                 .setNegativeButton("Отмена", (dialog, which) -> dialog.dismiss())
                 .setPositiveButton("Начать", (dialog, which) -> {
-                    if (!sessionAvailable()) {
-                        Toast.makeText(this, "Сессия TikTok истекла. Войди снова.", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    startForegroundAction(CleanupService.ACTION_DELETE, null);
+                    confirmCurrentAccountBeforeDelete();
                 })
                 .show();
+    }
+
+    private void confirmCurrentAccountBeforeDelete() {
+        String expectedSecUid = store.get("sec_uid", "");
+        String expectedAccount = store.get("account", "");
+        if (web == null || !isTikTok(web.getUrl() == null ? "" : web.getUrl()) ||
+                expectedSecUid.isEmpty() || expectedAccount.isEmpty() || !sessionAvailable()) {
+            Toast.makeText(this, "Не удалось подтвердить текущий аккаунт TikTok. Очистка не запущена.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        String script = "(function(){try{var d=window.__$UNIVERSAL_DATA$__;var s=d&&d.__DEFAULT_SCOPE__&&d.__DEFAULT_SCOPE__['webapp.app-context'];var u=s&&s.user;var m=location.pathname.match(/^\\/@([^/]+)/);return JSON.stringify({secUid:u&&u.secUid||'',account:u&&u.uniqueId||'',profile:m?decodeURIComponent(m[1]):''});}catch(e){return '{}';}})()";
+        web.evaluateJavascript(script, value -> {
+            org.json.JSONObject context = parseContext(value);
+            String secUid = context.optString("secUid", "");
+            String account = context.optString("account", "");
+            String profile = context.optString("profile", "");
+            boolean sameAccount = expectedSecUid.equals(secUid) &&
+                    expectedAccount.equalsIgnoreCase(account) &&
+                    account.equalsIgnoreCase(profile) &&
+                    sessionAvailable();
+            if (!sameAccount) {
+                accountState.setText("Аккаунт изменился или сессия истекла. Повторно проверь вход и сделай новый скан.");
+                accountState.setTextColor(0xffffc27a);
+                Toast.makeText(this, "Проверка аккаунта не совпала со сканом. Ничего не удалено.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            CookieManager.getInstance().flush();
+            startForegroundAction(CleanupService.ACTION_DELETE, null);
+        });
     }
 
     private void togglePause() {
