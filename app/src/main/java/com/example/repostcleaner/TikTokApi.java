@@ -112,13 +112,16 @@ public final class TikTokApi {
                 try { json = new JSONObject(body); }
                 catch (Exception parse) { throw new ApiException("TikTok вернул неожиданный ответ. Проверь вход в аккаунт.", status, true, false); }
 
+                if ("POST".equals(method) && !json.has("status_code")) {
+                    throw new ApiException("TikTok не подтвердил снятие репоста. Остановил очередь, чтобы не повторять действие вслепую.", status, true, false);
+                }
                 int code = json.optInt("status_code", 0);
                 if (code != 0) {
                     String message = json.optString("status_msg", "TikTok отклонил действие (код " + code + ").");
                     String lower = message.toLowerCase();
                     boolean safety = lower.contains("captcha") || lower.contains("verify") ||
                             lower.contains("risk") || lower.contains("too many") ||
-                            lower.contains("rate") || lower.contains("огранич") ||
+                            lower.contains("rate") || lower.contains("temporarily") || lower.contains("restricted") || lower.contains("огранич") ||
                             lower.contains("провер") || lower.contains("част");
                     throw new ApiException(message, status, safety, false);
                 }
