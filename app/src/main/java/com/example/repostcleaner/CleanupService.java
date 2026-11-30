@@ -260,7 +260,10 @@ public class CleanupService extends Service {
                         long delay = retryDelay(attempt++);
                         store.set("message", e.getMessage() + " Повтор через " + (delay / 1000) + " сек.");
                         updateNotification();
-                        if (!interruptibleDelay(delay, "deleting")) return;
+                        if (!interruptibleDelay(delay, "deleting")) {
+                            if ("stopped".equals(store.get("mode", ""))) finishService();
+                            return;
+                        }
                     } else {
                         store.mark(id, "failed", e.getMessage());
                         store.set("message", "Один элемент пропущен: " + e.getMessage());
@@ -305,10 +308,16 @@ public class CleanupService extends Service {
                 throw new IllegalStateException("TikTok не предоставил новый курсор при проверке.");
             }
             cursor = page.cursor;
-            if (!interruptibleDelay(650 + RANDOM.nextInt(450), "deleting")) return;
+            if (!interruptibleDelay(650 + RANDOM.nextInt(450), "deleting")) {
+                if ("stopped".equals(store.get("mode", ""))) finishService();
+                return;
+            }
             if (pageNumber >= 5000) throw new IllegalStateException("Слишком длинный список для безопасной проверки. Очередь сохранена.");
         }
-        if (!isMode("deleting")) return;
+        if (!isMode("deleting")) {
+            if ("stopped".equals(store.get("mode", ""))) finishService();
+            return;
+        }
         store.applyVerification(present);
         int removed = store.getCount("removed");
         int remaining = store.getCount("failed");
