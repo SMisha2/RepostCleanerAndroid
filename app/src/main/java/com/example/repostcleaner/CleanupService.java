@@ -341,6 +341,7 @@ public class CleanupService extends Service {
         String message = store.get("message", "Repost Cleaner");
         int total = store.getCount(null);
         int removed = store.getCount("removed");
+        int submitted = store.getCount("submitted");
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL)
@@ -358,7 +359,7 @@ public class CleanupService extends Service {
 
         if ("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode)) {
             builder.setOngoing(true);
-            if ("deleting".equals(mode) && total > 0) builder.setProgress(total, Math.min(removed, total), false);
+            if ("deleting".equals(mode) && total > 0) builder.setProgress(total, Math.min(removed + submitted, total), false);
             else if ("scanning".equals(mode)) builder.setProgress(0, 0, true);
             if ("paused".equals(mode)) {
                 builder.addAction(new Notification.Action.Builder(
