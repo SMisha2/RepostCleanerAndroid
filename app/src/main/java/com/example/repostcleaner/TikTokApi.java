@@ -5,6 +5,7 @@ import android.webkit.CookieManager;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.net.SocketTimeoutException;
 import java.net.URLEncoder;
 import java.util.regex.Pattern;
 
