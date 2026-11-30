@@ -117,16 +117,33 @@ public final class TikTokApi {
                     lower.contains("провер") || lower.contains("част");
             throw new ApiException("TikTok: " + message + " (код " + code + ").", status, safety, false);
         }
+        JSONObject signing = envelope.optJSONObject("signed");
+        if (signing != null) json.put("_repostCleanerSigning", signing);
         return json;
     }
 
     public Page listPage(String cursor, int count) throws Exception {
         String query = "aid=1988&count=" + count +
-                "&coverFormat=2&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
+                "&coverFormat=0&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
                 "&from_page=user&needPinnedItemIds=true&post_item_list_request_type=0" +
                 "&user_is_login=true&secUid=" + URLEncoder.encode(secUid, "UTF-8");
         JSONObject response = request("https://www.tiktok.com/api/repost/item_list/?" + query,
                 "GET", "https://www.tiktok.com/");
+
+        JSONObject signing = response.optJSONObject("_repostCleanerSigning");
+        if (signing == null ||
+                !signing.optBoolean("xGnarly", false) ||
+                !signing.optBoolean("xDynosaur", false) ||
+                !signing.optBoolean("msToken", false)) {
+            String state = signing == null ? "SDK-подпись не обнаружена" :
+                    "msToken=" + signing.optBoolean("msToken", false) +
+                    ", X-Gnarly=" + signing.optBoolean("xGnarly", false) +
+                    ", X-Dynosaur=" + signing.optBoolean("xDynosaur", false) +
+                    ", X-Bogus=" + signing.optBoolean("xBogus", false);
+            throw new ApiException("TikTok не сформировал полную браузерную подпись запроса (" +
+                    state + "). Не удалено ничего. Открой профиль, дождись полной загрузки страницы и повтори сканирование.",
+                    200, true, false);
+        }
         JSONObject payload = response;
         JSONObject nested = response.optJSONObject("data");
         if (nested != null) payload = nested;
