@@ -1,6 +1,5 @@
 package com.example.repostcleaner;
 
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.JavascriptInterface;
@@ -68,12 +67,6 @@ public final class WebViewRequestBridge {
         WebView target = webView;
         if (target == null) throw new IOException("TikTok browser context is unavailable. Reopen Repost Cleaner.");
 
-        String currentUrl = target.getUrl();
-        String host = currentUrl == null ? "" : Uri.parse(currentUrl).getHost();
-        if (host == null || !(host.equalsIgnoreCase("tiktok.com") || host.toLowerCase().endsWith(".tiktok.com"))) {
-            throw new IOException("Open your own TikTok profile in the app before scanning.");
-        }
-
         String id = UUID.randomUUID().toString();
         CompletableFuture<String> future = new CompletableFuture<>();
         PENDING.put(id, future);
@@ -100,6 +93,14 @@ public final class WebViewRequestBridge {
             if (active != target) {
                 CompletableFuture<String> f = PENDING.remove(id);
                 if (f != null) f.completeExceptionally(new IOException("TikTok page was closed."));
+                return;
+            }
+            String currentUrl = active.getUrl();
+            android.net.Uri uri = currentUrl == null ? null : android.net.Uri.parse(currentUrl);
+            String host = uri == null ? null : uri.getHost();
+            if (host == null || !(host.equalsIgnoreCase("tiktok.com") || host.toLowerCase().endsWith(".tiktok.com"))) {
+                CompletableFuture<String> f = PENDING.remove(id);
+                if (f != null) f.completeExceptionally(new IOException("Open your own TikTok profile in the app before scanning."));
                 return;
             }
             try {
