@@ -358,7 +358,7 @@ public class MainActivity extends Activity {
 
     private void confirmStopCleanup() {
         String mode = store.get("mode", "idle");
-        if (!("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode) || "stopped".equals(mode))) {
+        if (!("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode))) {
             Toast.makeText(this, "Сейчас нет активной задачи.", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -703,21 +703,30 @@ public class MainActivity extends Activity {
             int failed = store.getCount("failed");
             int pending = store.getCount("pending") + store.getCount("removing");
 
-            countState.setText(removed + " / " + total);
+            foundState.setText(String.valueOf(total));
+            removedState.setText(String.valueOf(removed));
+            pendingState.setText(String.valueOf(pending));
+            failedState.setText(String.valueOf(failed));
+            countState.setText(removed + " из " + total);
             progress.setProgress(total <= 0 ? 0 : Math.min(100, removed * 100 / total));
-            messageState.setText(store.get("message", "") + (failed > 0 ? " Ошибок: " + failed + "." : ""));
+            messageState.setText(store.get("message", "Сначала запусти сканирование.") +
+                    (failed > 0 ? "\nПроблемных элементов: " + failed + ". Открой список ошибок для подробностей." : ""));
+            errorsButton.setVisibility(failed > 0 ? View.VISIBLE : View.GONE);
 
             if ("scanning".equals(mode)) {
                 modeState.setText("СКАНИРУЮ");
                 modeState.setTextColor(0xffffc27a);
             } else if ("deleting".equals(mode)) {
-                modeState.setText("РАБОТАЮ В ФОНЕ");
+                modeState.setText("ОЧИСТКА В ФОНЕ");
                 modeState.setTextColor(0xff8adbb6);
-            } else if ("paused".equals(mode) || "stopped".equals(mode)) {
+            } else if ("paused".equals(mode)) {
                 modeState.setText("ПАУЗА");
                 modeState.setTextColor(0xffffc27a);
+            } else if ("stopped".equals(mode)) {
+                modeState.setText("ОСТАНОВЛЕНО");
+                modeState.setTextColor(0xffffc27a);
             } else if ("completed".equals(mode)) {
-                modeState.setText("ГОТОВО");
+                modeState.setText("ЗАВЕРШЕНО");
                 modeState.setTextColor(0xff8adbb6);
             } else if ("scanned".equals(mode)) {
                 modeState.setText("СКАН ЗАВЕРШЁН");
@@ -726,7 +735,7 @@ public class MainActivity extends Activity {
                 modeState.setText("ОШИБКА");
                 modeState.setTextColor(0xffff8a8a);
             } else {
-                modeState.setText("ГОТОВ");
+                modeState.setText("ГОТОВО К РАБОТЕ");
                 modeState.setTextColor(MUTED);
             }
 
@@ -735,11 +744,21 @@ public class MainActivity extends Activity {
             boolean scanPaused = ("paused".equals(mode) || "stopped".equals(mode)) && "scanning".equals(pausedFrom);
             boolean scanActive = "scanning".equals(mode) || "deleting".equals(mode);
             scanButton.setEnabled(!scanActive && !deletionPaused && !scanPaused);
+            scanButton.setAlpha(scanButton.isEnabled() ? 1f : 0.5f);
+            scanButton.setText(total > 0 ? "Пересканировать" : "1 · Сканировать репосты");
+
             deleteButton.setEnabled("scanned".equals(mode) && pending > 0);
-            deleteButton.setText(pending > 0 ? "2   Начать фоновую очистку · " + pending : "2   Начать фоновую очистку");
-            pauseButton.setEnabled("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode) || "stopped".equals(mode));
+            deleteButton.setAlpha(deleteButton.isEnabled() ? 1f : 0.5f);
+            deleteButton.setText(pending > 0 ? "2 · Начать очистку · " + pending : "2 · Начать очистку");
+
+            boolean canPause = scanActive || "paused".equals(mode) || "stopped".equals(mode);
+            pauseButton.setEnabled(canPause);
+            pauseButton.setAlpha(canPause ? 1f : 0.5f);
             pauseButton.setText(("paused".equals(mode) || "stopped".equals(mode)) ? "Продолжить" : "Пауза");
-            stopButton.setEnabled("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode));
+
+            boolean canStop = scanActive || "paused".equals(mode);
+            stopButton.setEnabled(canStop);
+            stopButton.setAlpha(canStop ? 1f : 0.5f);
         } catch (Exception ignored) { }
     }
 
