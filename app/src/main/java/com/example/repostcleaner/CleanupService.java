@@ -265,6 +265,14 @@ public class CleanupService extends Service {
                     store.set("message", "Запрос отправлен. Итог будет засчитан только после проверки списка TikTok.");
                     updateNotification();
                 } catch (TikTokApi.ApiException e) {
+                    if (e.outcomeUnknown) {
+                        // The server may have applied the action before the connection failed.
+                        // Persist as submitted so resume/restart never blindly replays this POST.
+                        store.mark(id, "submitted", e.getMessage());
+                        store.set("message", e.getMessage() + " Элемент сохранён для итоговой сверки.");
+                        updateNotification();
+                        throw e;
+                    }
                     if (e.safetyStop) throw e;
                     if (e.retryable) {
                         long delay = retryDelay(attempt++);
