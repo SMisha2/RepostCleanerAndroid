@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import org.json.JSONObject;
 
@@ -31,6 +32,7 @@ public class CleanupService extends Service {
 
     private TaskStore store;
     private Thread worker;
+    private PowerManager.WakeLock wakeLock;
     private volatile boolean destroyed = false;
 
     @Override public void onCreate() {
@@ -44,6 +46,7 @@ public class CleanupService extends Service {
 
         if (ACTION_PAUSE.equals(action)) {
             store.pause("Пауза. Очередь сохранена на телефоне.");
+            releaseWakeLock();
             updateNotification();
             return START_STICKY;
         }
@@ -279,6 +282,7 @@ public class CleanupService extends Service {
     }
 
     private void enterForeground() {
+        acquireWakeLock();
         Notification notification = buildNotification();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -358,7 +362,24 @@ public class CleanupService extends Service {
         return message == null || message.trim().isEmpty() ? "неизвестная ошибка" : message;
     }
 
+    private void acquireWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) return;
+        PowerManager manager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (manager == null) return;
+        wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RepostCleaner:Cleanup");
+        wakeLock.setReferenceCounted(false);
+        wakeLock.acquire(6L * 60L * 60L * 1000L);
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try { wakeLock.release(); } catch (RuntimeException ignored) { }
+        }
+        wakeLock = null;
+    }
+
     private void finishService() {
+        releaseWakeLock();
         stopForeground(Service.STOP_FOREGROUND_DETACH);
         stopSelf();
     }
@@ -376,6 +397,7 @@ public class CleanupService extends Service {
 
     @Override public void onDestroy() {
         destroyed = true;
+        releaseWakeLock();
         Thread running = worker;
         if (running != null) running.interrupt();
         super.onDestroy();
