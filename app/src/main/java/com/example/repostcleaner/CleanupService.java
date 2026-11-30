@@ -234,7 +234,7 @@ public class CleanupService extends Service {
                     api.removeRepost(id);
                     // A successful HTTP response is not proof that TikTok removed the repost.
                     // Keep the row in "removing" until the final full-list verification.
-                    store.mark(id, "removing", "");
+                    store.mark(id, "submitted", "");
                     removed = true;
                     store.set("message", "Запрос отправлен. Итог будет засчитан только после проверки списка TikTok.");
                     updateNotification();
