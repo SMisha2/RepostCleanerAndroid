@@ -215,6 +215,24 @@ public final class TaskStore extends SQLiteOpenHelper {
         return count(getReadableDatabase(), "SELECT COUNT(*) FROM reposts WHERE status=?", new String[]{status});
     }
 
+    public synchronized JSONArray failedItems(int limit) {
+        JSONArray items = new JSONArray();
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT creator,description,error,url FROM reposts WHERE status='failed' ORDER BY page,rowid LIMIT ?",
+                new String[]{String.valueOf(safeLimit)})) {
+            while (c.moveToNext()) {
+                JSONObject item = new JSONObject();
+                item.put("creator", c.getString(0));
+                item.put("description", c.getString(1));
+                item.put("error", c.getString(2));
+                item.put("url", c.getString(3));
+                items.put(item);
+            }
+        } catch (Exception ignored) { }
+        return items;
+    }
+
     public synchronized JSONObject state() {
         JSONObject out = new JSONObject();
         try {
