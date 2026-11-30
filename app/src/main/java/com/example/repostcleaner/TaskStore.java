@@ -61,6 +61,20 @@ public final class TaskStore extends SQLiteOpenHelper {
         } finally { db.endTransaction(); }
     }
 
+    public synchronized boolean setModeIfCurrent(String expectedMode, String newMode, String message) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            if (!expectedMode.equals(getInside(db, "mode"))) return false;
+            put(db, "mode", newMode);
+            put(db, "message", message == null ? "" : message);
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     private String getInside(SQLiteDatabase db, String key) {
         try (Cursor c = db.rawQuery("SELECT v FROM meta WHERE k=?", new String[]{key})) {
             return c.moveToFirst() ? c.getString(0) : "";
