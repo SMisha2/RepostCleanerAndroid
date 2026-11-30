@@ -241,7 +241,8 @@ public final class TaskStore extends SQLiteOpenHelper {
             out.put("total", getCount(null));
             out.put("removed", getCount("removed"));
             out.put("failed", getCount("failed"));
-            out.put("pending", getCount("pending") + getCount("removing"));
+            out.put("pending", getCount("pending") + getCount("removing") + getCount("submitted"));
+            out.put("submitted", getCount("submitted"));
             out.put("secUid", get("sec_uid", ""));
         } catch (Exception ignored) { }
         return out;
