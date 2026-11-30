@@ -390,6 +390,7 @@ public class MainActivity extends Activity {
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
+                "Ожидают проверки: " + store.getCount("submitted") + "\n" +
                 "В очереди: " + (store.getCount("pending") + store.getCount("removing") + store.getCount("submitted")) + "\n" +
                 "Ошибки: " + store.getCount("failed") + "\n" +
                 "Сообщение: " + store.get("message", "");
