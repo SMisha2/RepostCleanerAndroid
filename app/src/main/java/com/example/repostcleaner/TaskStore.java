@@ -157,6 +157,8 @@ public final class TaskStore extends SQLiteOpenHelper {
             }
             db.setTransactionSuccessful();
             return result;
+        } catch (org.json.JSONException jsonError) {
+            throw new IllegalStateException("Could not read the repost queue.", jsonError);
         } finally { db.endTransaction(); }
     }
 
