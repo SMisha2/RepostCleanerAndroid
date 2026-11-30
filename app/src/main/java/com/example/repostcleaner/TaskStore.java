@@ -47,13 +47,21 @@ public final class TaskStore extends SQLiteOpenHelper {
         }
     }
 
-    /** Persist cursor history so a process restart cannot hide a pagination loop. */
-    public synchronized boolean claimScanCursor(String cursor) {
+    /** Cursor is marked complete only after its page has been committed. */
+    public synchronized boolean hasCompletedScanCursor(String cursor) {
         if (cursor == null || cursor.isEmpty()) return false;
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM scan_cursors WHERE cursor=? LIMIT 1", new String[]{cursor})) {
+            return c.moveToFirst();
+        }
+    }
+
+    public synchronized void markScanCursorCompleted(String cursor) {
+        if (cursor == null || cursor.isEmpty()) return;
         ContentValues values = new ContentValues();
         values.put("cursor", cursor);
-        return getWritableDatabase().insertWithOnConflict(
-                "scan_cursors", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+        getWritableDatabase().insertWithOnConflict(
+                "scan_cursors", null, values, SQLiteDatabase.CONFLICT_IGNORE);
     }
 
     public synchronized void set(String key, String value) {
