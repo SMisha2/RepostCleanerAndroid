@@ -192,10 +192,17 @@ public class CleanupService extends Service {
             store.addPage(page.items, pageNumber, page.cursor);
             updateNotification();
             if (!page.hasMore) {
-                store.set("mode", "scanned");
-                store.set("message", "Сканирование завершено. Найдено репостов: " + store.getCount(null));
-                updateNotification();
-                finishService();
+                boolean completed = store.setModeIfCurrent(
+                        "scanning", "scanned",
+                        "Сканирование завершено. Найдено репостов: " + store.getCount(null));
+                if (completed) {
+                    updateNotification();
+                    finishService();
+                } else if ("stopped".equals(store.get("mode", ""))) {
+                    finishService();
+                } else {
+                    updateNotification();
+                }
                 return;
             }
             if (page.cursor == null || page.cursor.equals(cursor)) {
@@ -321,10 +328,17 @@ public class CleanupService extends Service {
         store.applyVerification(present);
         int removed = store.getCount("removed");
         int remaining = store.getCount("failed");
-        store.set("mode", "completed");
-        store.set("message", "Проверка завершена. Снято и подтверждено: " + removed + ". Осталось или требует проверки: " + remaining + ".");
-        updateNotification();
-        finishService();
+        boolean completed = store.setModeIfCurrent(
+                "deleting", "completed",
+                "Проверка завершена. Снято и подтверждено: " + removed + ". Осталось или требует проверки: " + remaining + ".");
+        if (completed) {
+            updateNotification();
+            finishService();
+        } else if ("stopped".equals(store.get("mode", ""))) {
+            finishService();
+        } else {
+            updateNotification();
+        }
     }
 
     private long retryDelay(int attempt) {
