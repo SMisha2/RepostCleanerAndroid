@@ -196,7 +196,7 @@
       say('Сначала нажми «Скан» на вкладке своих репостов.');
       return;
     }
-    if (!window.confirm('Начать снятие ' + task.queue.length + ' репостов? Действие нельзя отменить.')) return;
+    
     task.running = true; task.paused = false; task.index = 0; task.removed = 0;
     saveTask(task);
     if (isRiskPage()) {
