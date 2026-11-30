@@ -4,8 +4,11 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -46,11 +49,20 @@ public class MainActivity extends Activity {
     private TextView modeState;
     private TextView countState;
     private TextView messageState;
+    private TextView foundState;
+    private TextView removedState;
+    private TextView pendingState;
+    private TextView failedState;
     private ProgressBar progress;
+    private Button homeTab;
+    private Button tiktokTab;
     private Button scanButton;
     private Button deleteButton;
     private Button pauseButton;
     private Button stopButton;
+    private Button errorsButton;
+    private View dashboardView;
+    private View browserPage;
     private String detectedSecUid = "";
     private boolean detecting = false;
 
@@ -86,15 +98,12 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
 
+        // Compact app header.
         LinearLayout hero = new LinearLayout(this);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         hero.setPadding(dp(18), dp(12), dp(18), dp(10));
 
-        TextView logo = new TextView(this);
-        logo.setText("R");
-        logo.setTextColor(Color.WHITE);
-        logo.setTextSize(20);
-        logo.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView logo = text("R", 20, Color.WHITE, true);
         logo.setGravity(Gravity.CENTER);
         logo.setBackground(round(PINK, dp(14)));
         hero.addView(logo, new LinearLayout.LayoutParams(dp(42), dp(42)));
@@ -103,116 +112,344 @@ public class MainActivity extends Activity {
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(11), 0, 0, 0);
         brand.addView(text("Repost Cleaner", 18, WHITE, true));
-        brand.addView(text("TikTok · локальная очистка", 11, MUTED, false));
+        brand.addView(text("Очистка репостов TikTok · 0.4.4", 11, MUTED, false));
         hero.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        TextView mini = text("ФОНОВЫЙ РЕЖИМ", 9, 0xffb7c5dd, true);
-        mini.setPadding(dp(9), dp(7), dp(9), dp(7));
-        mini.setBackground(round(0xff252c3b, dp(14)));
-        hero.addView(mini);
+        Button helpTop = button("?", 0xff293448, WHITE);
+        helpTop.setTextSize(17);
+        hero.addView(helpTop, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        helpTop.setOnClickListener(v -> showHelpDialog());
         root.addView(hero);
+
+        // Two clear workspaces: dashboard and authenticated TikTok browser.
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setPadding(dp(14), dp(2), dp(14), dp(10));
+        tabs.setGravity(Gravity.CENTER);
+        homeTab = button("Обзор", 0xff30384a, WHITE);
+        tiktokTab = button("TikTok / вход", 0xff191d28, MUTED);
+        tabs.addView(homeTab, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        LinearLayout.LayoutParams tikTokTabLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        tikTokTabLp.leftMargin = dp(8);
+        tabs.addView(tiktokTab, tikTokTabLp);
+        root.addView(tabs);
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(14), dp(2), dp(14), dp(12));
+        content.setPadding(dp(14), dp(2), dp(14), dp(16));
 
+        // Account card.
         LinearLayout accountCard = card();
-        accountCard.addView(text("АККАУНТ TIKTOK", 10, MUTED, true));
-        accountState = text("Войди через страницу TikTok ниже", 13, WHITE, true);
+        accountCard.addView(text("АККАУНТ", 10, MUTED, true));
+        accountState = text("Войди через вкладку TikTok", 15, WHITE, true);
         LinearLayout.LayoutParams accountLp = new LinearLayout.LayoutParams(-1, -2);
         accountLp.topMargin = dp(7);
         accountCard.addView(accountState, accountLp);
-        TextView accountHint = text("Пароль и cookies не отправляются на сторонний сервер. Сессия остаётся в хранилище WebView на телефоне.", 10, MUTED, false);
+
+        TextView accountHint = text("Сессия хранится локально в WebView на этом телефоне. Пароль приложение не сохраняет.", 11, MUTED, false);
         accountHint.setLineSpacing(dp(2), 1f);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
         hintLp.topMargin = dp(5);
         accountCard.addView(accountHint, hintLp);
 
-        Button connectButton = button("Проверить вход", 0xff293448, WHITE);
-        LinearLayout.LayoutParams connectLp = new LinearLayout.LayoutParams(-1, dp(40));
-        connectLp.topMargin = dp(10);
-        accountCard.addView(connectButton, connectLp);
+        LinearLayout accountActions = new LinearLayout(this);
+        accountActions.setOrientation(LinearLayout.HORIZONTAL);
+        Button openTikTokButton = button("Открыть TikTok", 0xff293448, WHITE);
+        Button verifyButton = button("Проверить вход", 0xff293448, WHITE);
+        accountActions.addView(openTikTokButton, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        LinearLayout.LayoutParams verifyLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        verifyLp.leftMargin = dp(8);
+        accountActions.addView(verifyButton, verifyLp);
+        LinearLayout.LayoutParams accountActionsLp = new LinearLayout.LayoutParams(-1, -2);
+        accountActionsLp.topMargin = dp(11);
+        accountCard.addView(accountActions, accountActionsLp);
         content.addView(accountCard);
 
+        // Four at-a-glance counters.
+        LinearLayout statsRow1 = new LinearLayout(this);
+        statsRow1.setOrientation(LinearLayout.HORIZONTAL);
+        foundState = text("0", 22, WHITE, true);
+        removedState = text("0", 22, 0xff8adbb6, true);
+        statsRow1.addView(metricCell("НАЙДЕНО", foundState), new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams removedLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        removedLp.leftMargin = dp(8);
+        statsRow1.addView(metricCell("СНЯТО", removedState), removedLp);
+        content.addView(statsRow1);
+
+        LinearLayout statsRow2 = new LinearLayout(this);
+        statsRow2.setOrientation(LinearLayout.HORIZONTAL);
+        pendingState = text("0", 22, 0xffffc27a, true);
+        failedState = text("0", 22, 0xffff8a8a, true);
+        statsRow2.addView(metricCell("В ОЧЕРЕДИ", pendingState), new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams failedLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        failedLp.leftMargin = dp(8);
+        statsRow2.addView(metricCell("ОШИБКИ", failedState), failedLp);
+        content.addView(statsRow2);
+
+        // Progress and a plain-language explanation of the current state.
         LinearLayout taskCard = card();
         LinearLayout topRow = new LinearLayout(this);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
-        topRow.addView(text("ОЧИСТКА", 10, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1f));
-        modeState = text("ГОТОВ", 10, 0xff7cddb2, true);
+        topRow.addView(text("ХОД РАБОТЫ", 10, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1f));
+        modeState = text("ГОТОВО К РАБОТЕ", 10, 0xff8adbb6, true);
         topRow.addView(modeState);
         taskCard.addView(topRow);
 
-        countState = text("0 / 0", 28, WHITE, true);
+        countState = text("0 из 0", 25, WHITE, true);
         LinearLayout.LayoutParams countLp = new LinearLayout.LayoutParams(-1, -2);
-        countLp.topMargin = dp(6);
+        countLp.topMargin = dp(8);
         taskCard.addView(countState, countLp);
-        taskCard.addView(text("снято репостов / найдено", 10, MUTED, false));
+        taskCard.addView(text("подтверждённо снято репостов", 10, MUTED, false));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(PINK));
         progress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff333846));
-        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(5));
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(-1, dp(7));
         progressLp.topMargin = dp(12);
         progressLp.bottomMargin = dp(10);
         taskCard.addView(progress, progressLp);
 
-        messageState = text("После входа нажми «Сканировать». Сканирование также продолжится, если свернуть приложение.", 11, 0xffc7cbd5, false);
+        messageState = text("Сначала войди в TikTok, затем запусти сканирование.", 12, 0xffc7cbd5, false);
         messageState.setLineSpacing(dp(2), 1f);
         taskCard.addView(messageState);
+
+        errorsButton = button("Посмотреть ошибки", 0xff38272d, 0xffffb3bd);
+        LinearLayout.LayoutParams errorsLp = new LinearLayout.LayoutParams(-1, dp(40));
+        errorsLp.topMargin = dp(9);
+        taskCard.addView(errorsButton, errorsLp);
         content.addView(taskCard);
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(-1, -2);
-        actionsLp.topMargin = dp(10);
+        // Main actions are large and ordered.
+        LinearLayout actionsCard = card();
+        actionsCard.addView(text("ДЕЙСТВИЯ", 10, MUTED, true));
+        scanButton = button("1 · Сканировать репосты", PINK, Color.WHITE);
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(-1, dp(50));
+        scanLp.topMargin = dp(10);
+        actionsCard.addView(scanButton, scanLp);
 
-        scanButton = button("1   Сканировать репосты", PINK, Color.WHITE);
-        actions.addView(scanButton, new LinearLayout.LayoutParams(-1, dp(48)));
+        deleteButton = button("2 · Начать очистку", 0xff304b40, 0xffbff4d9);
+        LinearLayout.LayoutParams deleteLp = new LinearLayout.LayoutParams(-1, dp(50));
+        deleteLp.topMargin = dp(8);
+        actionsCard.addView(deleteButton, deleteLp);
 
-        deleteButton = button("2   Начать фоновую очистку", 0xff304b40, 0xffbff4d9);
-        LinearLayout.LayoutParams deleteLp = new LinearLayout.LayoutParams(-1, dp(46));
-        deleteLp.topMargin = dp(7);
-        actions.addView(deleteButton, deleteLp);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER);
-        pauseButton = button("Пауза", 0xff29303c, WHITE);
-        stopButton = button("Стоп", 0xff29303c, WHITE);
-        row.addView(pauseButton, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        LinearLayout.LayoutParams stopLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        controls.setGravity(Gravity.CENTER);
+        pauseButton = button("Пауза", 0xff293448, WHITE);
+        stopButton = button("Остановить", 0xff293448, WHITE);
+        controls.addView(pauseButton, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams stopLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         stopLp.leftMargin = dp(8);
-        row.addView(stopButton, stopLp);
-        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
-        rowLp.topMargin = dp(7);
-        actions.addView(row, rowLp);
-        content.addView(actions);
+        controls.addView(stopButton, stopLp);
+        LinearLayout.LayoutParams controlsLp = new LinearLayout.LayoutParams(-1, -2);
+        controlsLp.topMargin = dp(8);
+        actionsCard.addView(controls, controlsLp);
+        content.addView(actionsCard);
 
-        TextView networkHint = text("Экономия трафика: приложение загружает только список и короткие запросы на снятие репоста — видео и обложки не скачиваются. При пропаже сети очередь сохраняется и повторяет запросы с увеличивающейся паузой.", 10, MUTED, false);
-        networkHint.setLineSpacing(dp(2), 1f);
-        networkHint.setPadding(dp(3), dp(10), dp(3), dp(8));
-        content.addView(networkHint);
+        // Utilities.
+        LinearLayout toolsCard = card();
+        toolsCard.addView(text("ИНСТРУМЕНТЫ", 10, MUTED, true));
+        LinearLayout toolsRow = new LinearLayout(this);
+        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button diagnostics = button("Диагностика", 0xff293448, WHITE);
+        Button phoneSettings = button("Настройки телефона", 0xff293448, WHITE);
+        toolsRow.addView(diagnostics, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        LinearLayout.LayoutParams phoneLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        phoneLp.leftMargin = dp(8);
+        toolsRow.addView(phoneSettings, phoneLp);
+        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(-1, -2);
+        toolsLp.topMargin = dp(9);
+        toolsCard.addView(toolsRow, toolsLp);
+        TextView privacyNote = text("Трафик экономится: видео не загружаются. Очередь хранится на устройстве; при потере сети работа приостанавливается или повторяется позже.", 10, MUTED, false);
+        privacyNote.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams privacyLp = new LinearLayout.LayoutParams(-1, -2);
+        privacyLp.topMargin = dp(10);
+        toolsCard.addView(privacyNote, privacyLp);
+        content.addView(toolsCard);
 
         ScrollView dashboardScroll = new ScrollView(this);
         dashboardScroll.setFillViewport(false);
+        dashboardScroll.setClipToPadding(false);
+        dashboardScroll.setPadding(0, 0, 0, dp(10));
         dashboardScroll.addView(content);
-        root.addView(dashboardScroll, new LinearLayout.LayoutParams(-1, dp(410)));
+        dashboardView = dashboardScroll;
+        root.addView(dashboardView, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        TextView browserTitle = text("ВХОД В TIKTOK", 9, MUTED, true);
-        browserTitle.setPadding(dp(18), dp(6), dp(18), dp(6));
-        root.addView(browserTitle, new LinearLayout.LayoutParams(-1, -2));
+        // TikTok page has its own small navigation bar.
+        LinearLayout browser = new LinearLayout(this);
+        browser.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout browserToolbar = new LinearLayout(this);
+        browserToolbar.setGravity(Gravity.CENTER_VERTICAL);
+        browserToolbar.setPadding(dp(14), dp(4), dp(14), dp(8));
+        TextView browserLabel = text("Страница TikTok", 12, MUTED, true);
+        browserToolbar.addView(browserLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button backButton = button("Назад", 0xff293448, WHITE);
+        browserToolbar.addView(backButton, new LinearLayout.LayoutParams(dp(90), dp(38)));
+        browser.addView(browserToolbar);
 
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
-        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
+        browser.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
+        browserPage = browser;
+        root.addView(browserPage, new LinearLayout.LayoutParams(-1, 0, 1f));
+        browserPage.setVisibility(View.GONE);
 
         setContentView(root);
+        showPage(false);
 
-        connectButton.setOnClickListener(v -> detectAccount(true));
-        scanButton.setOnClickListener(v -> startScan());
+        homeTab.setOnClickListener(v -> showPage(false));
+        tiktokTab.setOnClickListener(v -> showPage(true));
+        openTikTokButton.setOnClickListener(v -> showPage(true));
+        verifyButton.setOnClickListener(v -> {
+            showPage(true);
+            detectAccount(true);
+        });
+        backButton.setOnClickListener(v -> {
+            if (web != null && web.canGoBack()) web.goBack();
+            else showPage(false);
+        });
+        scanButton.setOnClickListener(v -> confirmScan());
         deleteButton.setOnClickListener(v -> confirmDelete());
         pauseButton.setOnClickListener(v -> togglePause());
-        stopButton.setOnClickListener(v -> stopCleanup());
+        stopButton.setOnClickListener(v -> confirmStopCleanup());
+        errorsButton.setOnClickListener(v -> showFailedDialog());
+        diagnostics.setOnClickListener(v -> showDiagnosticsDialog());
+        phoneSettings.setOnClickListener(v -> openAppSettings());
+    }
+
+    private LinearLayout metricCell(String label, TextView value) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(14), dp(11), dp(14), dp(11));
+        cell.setBackground(round(PANEL, dp(15)));
+        cell.addView(text(label, 9, MUTED, true));
+        LinearLayout.LayoutParams valueLp = new LinearLayout.LayoutParams(-1, -2);
+        valueLp.topMargin = dp(4);
+        cell.addView(value, valueLp);
+        LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(-1, -2);
+        cellLp.bottomMargin = dp(8);
+        cell.setLayoutParams(cellLp);
+        return cell;
+    }
+
+    private void showPage(boolean showBrowser) {
+        if (dashboardView == null || browserPage == null) return;
+        dashboardView.setVisibility(showBrowser ? View.GONE : View.VISIBLE);
+        browserPage.setVisibility(showBrowser ? View.VISIBLE : View.GONE);
+        homeTab.setBackground(round(showBrowser ? 0xff191d28 : 0xff30384a, dp(13)));
+        homeTab.setTextColor(showBrowser ? MUTED : WHITE);
+        tiktokTab.setBackground(round(showBrowser ? 0xff30384a : 0xff191d28, dp(13)));
+        tiktokTab.setTextColor(showBrowser ? WHITE : MUTED);
+        if (showBrowser && web != null) web.onResume();
+    }
+
+    private void confirmScan() {
+        if (store.getCount(null) > 0) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Просканировать заново?")
+                    .setMessage("Новый скан заменит сохранённый на телефоне список и его результаты. Сами репосты в TikTok не изменятся.")
+                    .setNegativeButton("Отмена", (dialog, which) -> dialog.dismiss())
+                    .setPositiveButton("Сканировать", (dialog, which) -> startScan())
+                    .show();
+        } else {
+            startScan();
+        }
+    }
+
+    private void confirmStopCleanup() {
+        String mode = store.get("mode", "idle");
+        if (!("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode) || "stopped".equals(mode))) {
+            Toast.makeText(this, "Сейчас нет активной задачи.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Остановить задачу?")
+                .setMessage("Текущая работа остановится. Сохранённая очередь останется на телефоне — её можно будет продолжить.")
+                .setNegativeButton("Не останавливать", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("Остановить", (dialog, which) -> stopCleanup())
+                .show();
+    }
+
+    private void showHelpDialog() {
+        String help = "1. Нажми «TikTok / вход» и войди в свой аккаунт.\n\n" +
+                "2. Вернись в «Обзор» и нажми «Проверить вход».\n\n" +
+                "3. Запусти сканирование. Дождись статуса «Скан завершён» и проверь число найденных репостов.\n\n" +
+                "4. Только после проверки нажми «Начать очистку». Приложение покажет подтверждение с количеством действий.\n\n" +
+                "5. Очистку можно свернуть, поставить на паузу или остановить. Очередь хранится локально.\n\n" +
+                "Если TikTok просит проверку безопасности или ограничивает вход, останови работу и подожди. Не повторяй вход много раз подряд.";
+        new AlertDialog.Builder(this)
+                .setTitle("Как пользоваться")
+                .setMessage(help)
+                .setPositiveButton("Понятно", null)
+                .show();
+    }
+
+    private void showDiagnosticsDialog() {
+        String mode = store.get("mode", "idle");
+        String report = "Repost Cleaner 0.4.4\n" +
+                "Состояние: " + mode + "\n" +
+                "Найдено: " + store.getCount(null) + "\n" +
+                "Снято: " + store.getCount("removed") + "\n" +
+                "В очереди: " + (store.getCount("pending") + store.getCount("removing")) + "\n" +
+                "Ошибки: " + store.getCount("failed") + "\n" +
+                "Сообщение: " + store.get("message", "");
+        new AlertDialog.Builder(this)
+                .setTitle("Диагностика")
+                .setMessage("Отчёт не содержит пароль или cookies. Он включает только состояние, счётчики и последнее сообщение. Скопировать его в буфер обмена?")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Скопировать", (dialog, which) -> {
+                    ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Repost Cleaner diagnostics", report));
+                        Toast.makeText(this, "Диагностика скопирована.", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void showFailedDialog() {
+        org.json.JSONArray items = store.failedItems(30);
+        if (items.length() == 0) {
+            new AlertDialog.Builder(this).setTitle("Ошибок нет").setMessage("Все обработанные элементы завершились без зарегистрированных ошибок.").setPositiveButton("OK", null).show();
+            return;
+        }
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(18), dp(8), dp(18), dp(8));
+        for (int i = 0; i < items.length(); i++) {
+            org.json.JSONObject item = items.optJSONObject(i);
+            if (item == null) continue;
+            String creator = item.optString("creator", "");
+            String desc = item.optString("description", "");
+            String error = item.optString("error", "");
+            String block = (i + 1) + ". @" + creator + (desc.isEmpty() ? "" : "\n" + desc) +
+                    (error.isEmpty() ? "" : "\nПричина: " + error);
+            TextView row = text(block, 12, WHITE, false);
+            row.setPadding(0, dp(8), 0, dp(8));
+            list.addView(row);
+            if (i < items.length() - 1) {
+                View line = new View(this);
+                line.setBackgroundColor(0xff303747);
+                list.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+            }
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        new AlertDialog.Builder(this)
+                .setTitle("Проблемные элементы · " + store.getCount("failed"))
+                .setView(scroll)
+                .setPositiveButton("Закрыть", null)
+                .show();
+    }
+
+    private void openAppSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось открыть настройки приложения.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private LinearLayout card() {
