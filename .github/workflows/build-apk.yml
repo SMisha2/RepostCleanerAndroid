@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build and size-check APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -40,27 +40,34 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
-        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Build debug and minified release APKs
+        run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
 
-      - name: Verify APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify APK outputs
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/release/app-release.apk
 
-      - name: Name APK
+      - name: Enforce 5 MB release APK target
+        shell: bash
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          SIZE="$(stat -c%s "$APK")"
+          echo "Release APK size: $SIZE bytes"
+          echo "Release APK size: $((SIZE / 1024)) KiB" >> "$GITHUB_STEP_SUMMARY"
+          test "$SIZE" -lt 5242880
+
+      - name: Prepare downloadable APKs
         shell: bash
         run: |
           mkdir -p dist
-          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
-            cp app/build/outputs/apk/debug/app-debug.apk dist/RepostCleaner-latest.apk
-          else
-            SAFE_REF="${GITHUB_REF_NAME//\//-}"
-            cp app/build/outputs/apk/debug/app-debug.apk "dist/RepostCleaner-${SAFE_REF}-${GITHUB_SHA::7}.apk"
-          fi
+          cp app/build/outputs/apk/release/app-release.apk dist/RepostCleaner-latest.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/RepostCleaner-debug-${GITHUB_SHA::7}.apk"
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: repost-cleaner-debug-apk
+          name: repost-cleaner-apk
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -75,10 +82,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download APK artifact
+      - name: Download APK artifacts
         uses: actions/download-artifact@v4
         with:
-          name: repost-cleaner-debug-apk
+          name: repost-cleaner-apk
           path: dist
 
       - name: Publish or update Latest release
@@ -87,12 +94,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          NOTES="Автоматическая сборка ветки main. Commit: ${GITHUB_SHA}. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          NOTES="Latest minified APK for POCO/Xiaomi and other Android devices. Commit: ${GITHUB_SHA}. Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload latest dist/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload latest dist/RepostCleaner-latest.apk --clobber --repo "$GITHUB_REPOSITORY"
             gh release edit latest --title "Repost Cleaner — Latest" --notes "$NOTES" --prerelease --repo "$GITHUB_REPOSITORY"
           else
-            gh release create latest dist/*.apk \
+            gh release create latest dist/RepostCleaner-latest.apk \
               --title "Repost Cleaner — Latest" \
               --notes "$NOTES" \
               --prerelease \
@@ -103,8 +110,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.apk \
+          gh release create "$GITHUB_REF_NAME" dist/RepostCleaner-latest.apk \
             --title "Repost Cleaner $GITHUB_REF_NAME" \
             --generate-notes \
             --repo "$GITHUB_REPOSITORY"
