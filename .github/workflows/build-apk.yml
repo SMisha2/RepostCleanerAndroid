@@ -46,10 +46,16 @@ jobs:
       - name: Verify APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Rename APK
+      - name: Name APK
+        shell: bash
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/RepostCleaner-${GITHUB_SHA::7}-debug.apk"
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            cp app/build/outputs/apk/debug/app-debug.apk dist/RepostCleaner-latest.apk
+          else
+            SAFE_REF="${GITHUB_REF_NAME//\//-}"
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/RepostCleaner-${SAFE_REF}-${GITHUB_SHA::7}.apk"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -60,8 +66,10 @@ jobs:
           retention-days: 30
 
   publish-release:
-    name: Attach APK to GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Publish APK to GitHub Releases
+    if: >-
+      (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+      startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -73,10 +81,30 @@ jobs:
           name: repost-cleaner-debug-apk
           path: dist
 
-      - name: Publish GitHub Release
+      - name: Publish or update Latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          NOTES="Автоматическая сборка ветки main. Commit: ${GITHUB_SHA}. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload latest dist/*.apk --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit latest --title "Repost Cleaner — Latest" --notes "$NOTES" --prerelease --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create latest dist/*.apk \
+              --title "Repost Cleaner — Latest" \
+              --notes "$NOTES" \
+              --prerelease \
+              --repo "$GITHUB_REPOSITORY"
+          fi
+
+      - name: Publish versioned release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.apk \
             --title "Repost Cleaner $GITHUB_REF_NAME" \
-            --generate-notes
+            --generate-notes \
+            --repo "$GITHUB_REPOSITORY"
