@@ -69,7 +69,14 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         buildUi();
         configureWeb();
-        web.loadUrl("https://www.tiktok.com/");
+        String rememberedAccount = store.get("account", "").trim();
+        if (!rememberedAccount.isEmpty()) {
+            accountState.setText("@" + rememberedAccount + " · восстанавливаю сохранённую сессию");
+            accountState.setTextColor(0xffb7c5dd);
+            web.loadUrl("https://www.tiktok.com/@" + Uri.encode(rememberedAccount));
+        } else {
+            web.loadUrl("https://www.tiktok.com/");
+        }
         handler.post(ticker);
         requestNotificationPermission();
     }
@@ -270,7 +277,11 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
-                if (isTikTok(url)) detectAccount(false);
+                if (isTikTok(url)) {
+                    // Commit the WebView cookie jar to app-private storage after TikTok updates it.
+                    CookieManager.getInstance().flush();
+                    detectAccount(false);
+                }
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -315,7 +326,11 @@ public class MainActivity extends Activity {
                 accountState.setTextColor(0xff8adbb6);
             } else {
                 detectedSecUid = "";
-                if (showHint) {
+                String remembered = store.get("account", "");
+                if (!hasSession && !remembered.isEmpty()) {
+                    accountState.setText("@" + remembered + " · сохранённая сессия не найдена");
+                    accountState.setTextColor(0xffffc27a);
+                } else if (showHint) {
                     String hint = !hasSession
                             ? "Войди в TikTok во встроенном окне ниже."
                             : "Открой собственный профиль TikTok, затем нажми «Проверить вход».";
@@ -509,16 +524,26 @@ public class MainActivity extends Activity {
         return "scanning".equals(mode) || "deleting".equals(mode);
     }
 
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        if (web != null) CookieManager.getInstance().flush();
+        super.onSaveInstanceState(outState);
+    }
+
     @Override protected void onPause() {
-        // Keep the authenticated page's JavaScript runtime alive while the
-        // foreground service is using it for browser-context TikTok requests.
-        if (web != null && !backgroundTaskActive()) web.onPause();
+        // Persist TikTok's WebView session locally before the activity is backgrounded.
+        if (web != null) {
+            CookieManager.getInstance().flush();
+            // Keep the authenticated page's JavaScript runtime alive while the
+            // foreground service is using it for browser-context TikTok requests.
+            if (!backgroundTaskActive()) web.onPause();
+        }
         super.onPause();
     }
 
     @Override protected void onDestroy() {
         handler.removeCallbacks(ticker);
         if (web != null) {
+            CookieManager.getInstance().flush();
             WebViewRequestBridge.detach(web);
             web.destroy();
         }
