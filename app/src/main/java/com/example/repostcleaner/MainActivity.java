@@ -414,8 +414,13 @@ public class MainActivity extends Activity {
     }
 
     private void startForegroundAction(String action, String secUid) {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        boolean needsVisibleNotification = CleanupService.ACTION_SCAN.equals(action) ||
+                CleanupService.ACTION_DELETE.equals(action) || CleanupService.ACTION_RESUME.equals(action);
+        if (needsVisibleNotification && Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
+            Toast.makeText(this, "Разреши уведомления и повтори запуск фоновой задачи.", Toast.LENGTH_LONG).show();
+            return;
         }
         Intent intent = new Intent(this, CleanupService.class).setAction(action);
         if (secUid != null) intent.putExtra(CleanupService.EXTRA_SEC_UID, secUid);
@@ -472,8 +477,9 @@ public class MainActivity extends Activity {
 
             String pausedFrom = store.get("paused_from", "");
             boolean deletionPaused = ("paused".equals(mode) || "stopped".equals(mode)) && "deleting".equals(pausedFrom);
+            boolean scanPaused = ("paused".equals(mode) || "stopped".equals(mode)) && "scanning".equals(pausedFrom);
             boolean scanActive = "scanning".equals(mode) || "deleting".equals(mode);
-            scanButton.setEnabled(!scanActive && !deletionPaused);
+            scanButton.setEnabled(!scanActive && !deletionPaused && !scanPaused);
             deleteButton.setEnabled("scanned".equals(mode) && pending > 0);
             deleteButton.setText(pending > 0 ? "2   Начать фоновую очистку · " + pending : "2   Начать фоновую очистку");
             pauseButton.setEnabled("scanning".equals(mode) || "deleting".equals(mode) || "paused".equals(mode) || "stopped".equals(mode));
