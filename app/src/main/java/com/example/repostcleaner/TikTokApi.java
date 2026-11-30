@@ -86,6 +86,20 @@ public final class TikTokApi {
         }
 
         int status = envelope.optInt("status", -1);
+        JSONObject requestSigning = envelope.optJSONObject("signed");
+        if (requestSigning == null ||
+                !requestSigning.optBoolean("xGnarly", false) ||
+                !requestSigning.optBoolean("xDynosaur", false) ||
+                !requestSigning.optBoolean("msToken", false)) {
+            String state = requestSigning == null ? "SDK-подпись не обнаружена" :
+                    "msToken=" + requestSigning.optBoolean("msToken", false) +
+                    ", X-Gnarly=" + requestSigning.optBoolean("xGnarly", false) +
+                    ", X-Dynosaur=" + requestSigning.optBoolean("xDynosaur", false) +
+                    ", X-Bogus=" + requestSigning.optBoolean("xBogus", false);
+            throw new ApiException("TikTok не сформировал полную браузерную подпись для запроса (" +
+                    state + "). Действие остановлено без удаления.",
+                    status, true, false);
+        }
         if (status == 401) throw new ApiException("TikTok завершил сессию. Войди в аккаунт заново.", status, true, false);
         if (status == 403) throw new ApiException("TikTok отклонил запрос (403). Остановил работу для защиты аккаунта.", status, true, false);
         if (status == 429) throw new ApiException("TikTok ограничил частоту запросов (429). Остановил работу; попробуй позже.", status, true, false);
@@ -117,8 +131,6 @@ public final class TikTokApi {
                     lower.contains("провер") || lower.contains("част");
             throw new ApiException("TikTok: " + message + " (код " + code + ").", status, safety, false);
         }
-        JSONObject signing = envelope.optJSONObject("signed");
-        if (signing != null) json.put("_repostCleanerSigning", signing);
         return json;
     }
 
@@ -130,20 +142,6 @@ public final class TikTokApi {
         JSONObject response = request("https://www.tiktok.com/api/repost/item_list/?" + query,
                 "GET", "https://www.tiktok.com/");
 
-        JSONObject signing = response.optJSONObject("_repostCleanerSigning");
-        if (signing == null ||
-                !signing.optBoolean("xGnarly", false) ||
-                !signing.optBoolean("xDynosaur", false) ||
-                !signing.optBoolean("msToken", false)) {
-            String state = signing == null ? "SDK-подпись не обнаружена" :
-                    "msToken=" + signing.optBoolean("msToken", false) +
-                    ", X-Gnarly=" + signing.optBoolean("xGnarly", false) +
-                    ", X-Dynosaur=" + signing.optBoolean("xDynosaur", false) +
-                    ", X-Bogus=" + signing.optBoolean("xBogus", false);
-            throw new ApiException("TikTok не сформировал полную браузерную подпись запроса (" +
-                    state + "). Не удалено ничего. Открой профиль, дождись полной загрузки страницы и повтори сканирование.",
-                    200, true, false);
-        }
         JSONObject payload = response;
         JSONObject nested = response.optJSONObject("data");
         if (nested != null) payload = nested;
