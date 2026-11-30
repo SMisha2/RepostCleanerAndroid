@@ -1,0 +1,204 @@
+package com.example.repostcleaner;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import android.content.ContentValues;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class TaskStore extends SQLiteOpenHelper {
+    private static final String DB = "repost-cleaner.db";
+    private static final int VERSION = 1;
+
+    public TaskStore(Context context) { super(context, DB, null, VERSION); }
+
+    @Override public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE reposts (" +
+                "video_id TEXT PRIMARY KEY, creator TEXT, description TEXT, url TEXT, " +
+                "status TEXT NOT NULL DEFAULT 'pending', error TEXT NOT NULL DEFAULT '', page INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+        put(db, "mode", "idle");
+        put(db, "message", "Войди в TikTok, затем запусти сканирование.");
+        put(db, "paused_from", "");
+        put(db, "total", "0");
+        put(db, "removed", "0");
+        put(db, "failed", "0");
+        put(db, "sec_uid", "");
+    }
+
+    private static void put(SQLiteDatabase db, String key, String value) {
+        ContentValues cv = new ContentValues();
+        cv.put("k", key); cv.put("v", value);
+        db.insertWithOnConflict("meta", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+
+    public synchronized void set(String key, String value) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try { put(db, key, value == null ? "" : value); db.setTransactionSuccessful(); }
+        finally { db.endTransaction(); }
+    }
+
+    public synchronized String get(String key, String fallback) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT v FROM meta WHERE k=?", new String[]{key})) {
+            return c.moveToFirst() ? c.getString(0) : fallback;
+        }
+    }
+
+    public synchronized void setMode(String mode, String message) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            put(db, "mode", mode);
+            put(db, "message", message);
+            if ("paused".equals(mode)) put(db, "paused_from", "deleting".equals(getInside(db, "mode")) ? "deleting" : "deleting");
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
+    private String getInside(SQLiteDatabase db, String key) {
+        try (Cursor c = db.rawQuery("SELECT v FROM meta WHERE k=?", new String[]{key})) {
+            return c.moveToFirst() ? c.getString(0) : "";
+        }
+    }
+
+    public synchronized void pause(String message) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            String mode = getInside(db, "mode");
+            if (!"paused".equals(mode)) put(db, "paused_from", mode);
+            put(db, "mode", "paused");
+            put(db, "message", message);
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
+    public synchronized String resume() {
+        String previous = get("paused_from", "deleting");
+        if (!"scanning".equals(previous) && !"deleting".equals(previous)) previous = "deleting";
+        set("mode", previous);
+        set("message", "Продолжаю работу…");
+        return previous;
+    }
+
+    public synchronized void beginScan(String secUid) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("reposts", null, null);
+            put(db, "sec_uid", secUid);
+            put(db, "mode", "scanning");
+            put(db, "message", "Сканирую репосты…");
+            put(db, "total", "0");
+            put(db, "removed", "0");
+            put(db, "failed", "0");
+            put(db, "cursor", "0");
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
+    public synchronized int addPage(JSONArray items, int page) {
+        SQLiteDatabase db = getWritableDatabase();
+        int added = 0;
+        db.beginTransaction();
+        try {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null) continue;
+                String id = item.optString("id", "");
+                if (id.isEmpty()) continue;
+                ContentValues cv = new ContentValues();
+                cv.put("video_id", id);
+                cv.put("creator", item.optString("creator", ""));
+                cv.put("description", item.optString("description", ""));
+                cv.put("url", item.optString("url", ""));
+                cv.put("status", "pending");
+                cv.put("error", "");
+                cv.put("page", page);
+                long result = db.insertWithOnConflict("reposts", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                if (result != -1) added++;
+            }
+            int total = count(db, "SELECT COUNT(*) FROM reposts", null);
+            put(db, "total", String.valueOf(total));
+            put(db, "cursor", String.valueOf(page));
+            put(db, "message", "Найдено репостов: " + total);
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+        return added;
+    }
+
+    private int count(SQLiteDatabase db, String sql, String[] args) {
+        try (Cursor c = db.rawQuery(sql, args)) { return c.moveToFirst() ? c.getInt(0) : 0; }
+    }
+
+    public synchronized JSONObject nextPending() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            JSONObject result = null;
+            try (Cursor c = db.rawQuery("SELECT video_id,creator,description,url FROM reposts WHERE status='pending' ORDER BY page, rowid LIMIT 1", null)) {
+                if (c.moveToFirst()) {
+                    String id = c.getString(0);
+                    ContentValues cv = new ContentValues(); cv.put("status", "removing");
+                    db.update("reposts", cv, "video_id=?", new String[]{id});
+                    result = new JSONObject();
+                    result.put("id", id);
+                    result.put("creator", c.getString(1));
+                    result.put("description", c.getString(2));
+                    result.put("url", c.getString(3));
+                }
+            }
+            db.setTransactionSuccessful();
+            return result;
+        } catch (Exception e) { return null; }
+        finally { db.endTransaction(); }
+    }
+
+    public synchronized void resetInterrupted() {
+        ContentValues cv = new ContentValues(); cv.put("status", "pending");
+        getWritableDatabase().update("reposts", cv, "status='removing'", null);
+    }
+
+    public synchronized void mark(String id, String status, String error) {
+        ContentValues cv = new ContentValues();
+        cv.put("status", status); cv.put("error", error == null ? "" : error);
+        getWritableDatabase().update("reposts", cv, "video_id=?", new String[]{id});
+        refreshCounts();
+    }
+
+    public synchronized void refreshCounts() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            put(db, "total", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts", null)));
+            put(db, "removed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='removed'", null)));
+            put(db, "failed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='failed'", null)));
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+
+    public synchronized int getCount(String status) {
+        if (status == null) return count(getReadableDatabase(), "SELECT COUNT(*) FROM reposts", null);
+        return count(getReadableDatabase(), "SELECT COUNT(*) FROM reposts WHERE status=?", new String[]{status});
+    }
+
+    public synchronized JSONObject state() {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("mode", get("mode", "idle"));
+            out.put("message", get("message", ""));
+            out.put("total", getCount(null));
+            out.put("removed", getCount("removed"));
+            out.put("failed", getCount("failed"));
+            out.put("pending", getCount("pending") + getCount("removing"));
+            out.put("secUid", get("sec_uid", ""));
+        } catch (Exception ignored) { }
+        return out;
+    }
+}
