@@ -144,7 +144,9 @@ public final class TikTokApi {
         JSONObject response = request("https://www.tiktok.com/api/repost/item_list/?" + query,
                 "GET", "https://www.tiktok.com/");
         JSONArray raw = response.optJSONArray("itemList");
-        if (raw == null) raw = new JSONArray();
+        if (raw == null || !response.has("hasMore")) {
+            throw new ApiException("Ответ TikTok не содержит корректный список репостов. Сканирование остановлено без удаления.", 200, true, false);
+        }
         JSONArray normalized = new JSONArray();
         for (int i = 0; i < raw.length(); i++) {
             JSONObject item = raw.optJSONObject(i);
