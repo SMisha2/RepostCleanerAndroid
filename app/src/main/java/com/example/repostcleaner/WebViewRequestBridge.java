@@ -88,6 +88,7 @@ public final class WebViewRequestBridge {
                 "if(u.pathname.indexOf('/api/repost/item_list/')!==-1||u.pathname.indexOf('/tiktok/v1/upvote/delete')!==-1){" +
                 "var ck={};(document.cookie||'').split(';').forEach(function(part){var p=part.trim();var n=p.indexOf('=');if(n>0){var k=p.slice(0,n);var v=p.slice(n+1);try{ck[k]=decodeURIComponent(v);}catch(e){ck[k]=v;}}});" +
                 "var ua=navigator.userAgent||'';var lang=navigator.language||'en-US';" +
+                "var plat=navigator.platform||(/Android/i.test(ua)?'Linux armv8l':(/iPhone|iPad|iPod/i.test(ua)?'iPhone':'Win32'));" +
                 "var defaults={app_language:lang,app_name:'tiktok_web',browser_language:lang,browser_name:'Mozilla'," +
                 "browser_online:String(navigator.onLine!==false),browser_platform:navigator.platform||'',browser_version:ua.replace(/^Mozilla\\//,'')," +
                 "channel:'tiktok_web',cookie_enabled:'true',data_collection_enabled:'true',device_platform:'web_pc'," +
