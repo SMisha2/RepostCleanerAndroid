@@ -93,6 +93,8 @@ public final class TaskStore extends SQLiteOpenHelper {
         try {
             db.delete("reposts", null, null);
             put(db, "sec_uid", secUid);
+            put(db, "scan_sec_uid", secUid);
+            put(db, "scan_account", getInside(db, "account"));
             put(db, "mode", "scanning");
             put(db, "message", "Сканирую репосты…");
             put(db, "total", "0");
