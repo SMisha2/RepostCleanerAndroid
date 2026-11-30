@@ -71,6 +71,12 @@ public class CleanupService extends Service {
             return START_STICKY;
         }
         if (ACTION_SCAN.equals(action)) {
+            String currentMode = store.get("mode", "idle");
+            if ("scanning".equals(currentMode) || "deleting".equals(currentMode)) {
+                store.set("message", "Задача уже выполняется. Дождись её завершения или поставь на паузу.");
+                updateNotification();
+                return START_NOT_STICKY;
+            }
             String secUid = intent.getStringExtra(EXTRA_SEC_UID);
             if (secUid == null || secUid.trim().isEmpty()) {
                 store.set("message", "Не удалось определить аккаунт TikTok. Войди и попробуй снова.");
@@ -164,15 +170,7 @@ public class CleanupService extends Service {
         int pageSize = 30;
         while (isMode("scanning")) {
             if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор. Сканирование остановлено.");
-            TikTokApi.Page page;
-            try {
-                page = requestPageWithRetry(api, cursor, pageSize, "scanning");
-            } catch (TikTokApi.ApiException e) {
-                if (e.httpCode == 400 && pageSize == 50) {
-                    pageSize = 30;
-                    page = requestPageWithRetry(api, cursor, pageSize, "scanning");
-                } else throw e;
-            }
+            TikTokApi.Page page = requestPageWithRetry(api, cursor, pageSize, "scanning");
             pageNumber++;
             store.addPage(page.items, pageNumber, page.cursor);
             updateNotification();
