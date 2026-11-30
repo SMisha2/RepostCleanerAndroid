@@ -67,77 +67,57 @@ public final class TikTokApi {
     }
 
     private JSONObject request(String endpoint, String method, String referer) throws Exception {
-        String sessionCookie = cookie();
-        HttpURLConnection connection = null;
+        cookie(); // Confirm that the signed-in TikTok session still exists.
+
+        JSONObject envelope;
         try {
-            connection = (HttpURLConnection) new URL(endpoint).openConnection();
-            connection.setRequestMethod(method);
-            connection.setConnectTimeout(25000);
-            connection.setReadTimeout(45000);
-            connection.setInstanceFollowRedirects(true);
-            connection.setUseCaches(false);
-            connection.setRequestProperty("Accept", "application/json, text/plain, */*");
-            connection.setRequestProperty("Accept-Language", "en-US,en;q=0.8");
-            connection.setRequestProperty("Origin", "https://www.tiktok.com");
-            connection.setRequestProperty("Referer", referer == null || "https://www.tiktok.com/".equals(referer) ? profileReferer : referer);
-            connection.setRequestProperty("User-Agent", userAgent);
-            connection.setRequestProperty("Cookie", sessionCookie);
-            connection.setRequestProperty("Sec-Fetch-Dest", "empty");
-            connection.setRequestProperty("Sec-Fetch-Mode", "cors");
-            connection.setRequestProperty("Sec-Fetch-Site", "same-origin");
-
-            if ("POST".equals(method)) {
-                connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-                connection.setFixedLengthStreamingMode(0);
-                try (OutputStream ignored = connection.getOutputStream()) { }
-            }
-
-            int status = connection.getResponseCode();
-            if (status == 401) throw new ApiException("TikTok завершил сессию. Войди в аккаунт заново.", status, true, false);
-            if (status == 403) throw new ApiException("TikTok отклонил запрос (403). Остановил работу для защиты аккаунта.", status, true, false);
-            if (status == 429) throw new ApiException("TikTok ограничил частоту запросов (429). Остановил работу; попробуй позже.", status, true, false);
-            if (status >= 500) throw new ApiException("Сервер TikTok временно недоступен (" + status + "). Повторю запрос.", status, false, true);
-            if (status >= 400) throw new ApiException("TikTok вернул HTTP " + status + ".", status, false, false);
-
-            try (InputStream input = connection.getInputStream();
-                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-                byte[] buffer = new byte[8192];
-                int read;
-                int total = 0;
-                while ((read = input.read(buffer)) != -1) {
-                    total += read;
-                    if (total > 2 * 1024 * 1024) throw new ApiException("Ответ TikTok неожиданно большой. Остановил обработку.", status, true, false);
-                    output.write(buffer, 0, read);
-                }
-                String body = output.toString(StandardCharsets.UTF_8.name());
-                JSONObject json;
-                try { json = new JSONObject(body); }
-                catch (Exception parse) { throw new ApiException("TikTok вернул неожиданный ответ. Проверь вход в аккаунт.", status, true, false); }
-
-                if ("POST".equals(method) && !json.has("status_code")) {
-                    throw new ApiException("TikTok не подтвердил снятие репоста. Остановил очередь, чтобы не повторять действие вслепую.", status, true, false);
-                }
-                int code = json.optInt("status_code", json.optInt("statusCode", 0));
-                if (code != 0) {
-                    String message = json.optString("status_msg",
-                            json.optString("statusMsg", json.optString("message", "TikTok отклонил запрос (код " + code + ").")));
-                    String lower = message.toLowerCase();
-                    boolean safety = lower.contains("captcha") || lower.contains("verify") ||
-                            lower.contains("risk") || lower.contains("too many") ||
-                            lower.contains("rate") || lower.contains("temporarily") || lower.contains("restricted") || lower.contains("огранич") ||
-                            lower.contains("провер") || lower.contains("част");
-                    throw new ApiException("TikTok: " + message + " (код " + code + ").", status, safety, false);
-                }
-                return json;
-            }
+            envelope = WebViewRequestBridge.request(endpoint, method,
+                    "POST".equals(method) ? "" : null, 45000L);
         } catch (SocketTimeoutException timeout) {
-            throw new ApiException("Сеть отвечает слишком медленно. Повторю запрос позже.", -1, false, true);
+            throw new ApiException("TikTok не ответил вовремя. Повторю запрос позже.", -1, false, true);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            throw new ApiException("Страница TikTok не завершила запрос вовремя. Повторю позже.", -1, false, true);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new ApiException("Запрос TikTok был прерван. Прогресс сохранён.", -1, false, true);
         } catch (java.io.IOException io) {
-            throw new ApiException("Нет устойчивого соединения. Сохраню прогресс и повторю запрос.", -1, false, true);
-        } finally {
-            if (connection != null) connection.disconnect();
+            throw new ApiException("Не удалось выполнить запрос в открытой странице TikTok: " +
+                    io.getMessage(), -1, false, true);
         }
+
+        int status = envelope.optInt("status", -1);
+        if (status == 401) throw new ApiException("TikTok завершил сессию. Войди в аккаунт заново.", status, true, false);
+        if (status == 403) throw new ApiException("TikTok отклонил запрос (403). Остановил работу для защиты аккаунта.", status, true, false);
+        if (status == 429) throw new ApiException("TikTok ограничил частоту запросов (429). Остановил работу; попробуй позже.", status, true, false);
+        if (status >= 500) throw new ApiException("Сервер TikTok временно недоступен (" + status + "). Повторю запрос.", status, false, true);
+        if (status >= 400) throw new ApiException("TikTok вернул HTTP " + status + ".", status, false, false);
+        if (status < 0) throw new ApiException("Не удалось получить HTTP-статус ответа TikTok.", status, false, true);
+
+        String responseBody = envelope.optString("body", "");
+        if (responseBody.length() > 2 * 1024 * 1024) {
+            throw new ApiException("Ответ TikTok неожиданно большой. Остановил обработку.", status, true, false);
+        }
+        JSONObject json;
+        try { json = new JSONObject(responseBody); }
+        catch (Exception parse) {
+            throw new ApiException("TikTok вернул неожиданный ответ. Проверь вход в аккаунт.", status, true, false);
+        }
+
+        if ("POST".equals(method) && !json.has("status_code") && !json.has("statusCode")) {
+            throw new ApiException("TikTok не подтвердил снятие репоста. Остановил очередь, чтобы не повторять действие вслепую.", status, true, false);
+        }
+        int code = json.optInt("status_code", json.optInt("statusCode", 0));
+        if (code != 0) {
+            String message = json.optString("status_msg",
+                    json.optString("statusMsg", json.optString("message", "TikTok отклонил запрос (код " + code + ").")));
+            String lower = message.toLowerCase();
+            boolean safety = lower.contains("captcha") || lower.contains("verify") ||
+                    lower.contains("risk") || lower.contains("too many") ||
+                    lower.contains("rate") || lower.contains("temporarily") || lower.contains("restricted") || lower.contains("огранич") ||
+                    lower.contains("провер") || lower.contains("част");
+            throw new ApiException("TikTok: " + message + " (код " + code + ").", status, safety, false);
+        }
+        return json;
     }
 
     public Page listPage(String cursor, int count) throws Exception {
