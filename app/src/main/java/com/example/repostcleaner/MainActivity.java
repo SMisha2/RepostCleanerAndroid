@@ -308,6 +308,7 @@ public class MainActivity extends Activity {
             if (ownProfile && hasSession) {
                 detectedSecUid = secUid;
                 store.set("sec_uid", secUid);
+                store.set("account", account);
                 CookieManager.getInstance().flush();
                 accountState.setText("@" + account + " · аккаунт подключён");
                 accountState.setTextColor(0xff8adbb6);
@@ -362,6 +363,7 @@ public class MainActivity extends Activity {
             }
             detectedSecUid = secUid;
             store.set("sec_uid", secUid);
+            store.set("account", account);
             CookieManager.getInstance().flush();
             accountState.setText("@" + account + " · аккаунт подключён");
             accountState.setTextColor(0xff8adbb6);
