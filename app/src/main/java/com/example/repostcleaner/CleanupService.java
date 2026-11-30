@@ -84,9 +84,9 @@ public class CleanupService extends Service {
             return START_STICKY;
         }
         if (ACTION_DELETE.equals(action)) {
-            if (store.getCount(null) == 0) {
-                store.set("message", "Сначала просканируй репосты.");
-                stopSelf();
+            if (!"scanned".equals(store.get("mode", "idle")) || store.getCount(null) == 0) {
+                store.set("message", "Сначала заверши полное сканирование репостов. Очередь не запущена.");
+                updateNotification();
                 return START_NOT_STICKY;
             }
             store.resetInterrupted();
