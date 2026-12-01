@@ -214,9 +214,9 @@ public final class WebViewRequestBridge {
         synchronized (NETWORK_TRACE_LOCK) {
             JSONObject scan = LAST_SCAN_NETWORK_REQUEST;
             JSONObject page = LAST_PAGE_NETWORK_REQUEST;
-            JSONObject result = scan != null ? copyJson(scan) :
-                    page != null ? copyJson(page) :
-                            missingTrace("No TikTok repost endpoint request has been observed in this app session");
+            JSONObject result = scan == null
+                    ? missingTrace("No scan API request has been observed in this app session")
+                    : copyJson(scan);
             try {
                 result.put("scanRequest", scan == null
                         ? missingTrace("No scan request has been observed in this app session")
