@@ -167,6 +167,11 @@ public final class TikTokApi {
                 if (headers != null && headers.has("x-tt-logid")) {
                     extra += ", TikTok log ID=" + headers.optString("x-tt-logid");
                 }
+                if (headers != null) {
+                    for (String marker : new String[]{"tt-ticket-guard-result", "x-tt-trace-tag", "x-tt-trace-host"}) {
+                        if (headers.has(marker)) extra += ", " + marker + "=" + headers.optString(marker);
+                    }
+                }
 
                 // Preserve safe request metadata even when the response body is empty or malformed.
                 JSONObject attempt = envelope.optJSONObject("requestAttempt");
@@ -191,11 +196,23 @@ public final class TikTokApi {
                             ", path=" + network.optString("path", "?") +
                             ", queryKeys=" + network.optJSONArray("queryKeys") +
                             ", headerNames=" + network.optJSONArray("headerNames") +
-                            ", query signatures(X-Bogus/Dynosaur/Gnarly)=" +
+                            ", подписи присутствуют(B/D/G)=" +
                             (queryFlags != null && queryFlags.optBoolean("xBogus")) + "/" +
                             (queryFlags != null && queryFlags.optBoolean("xDynosaur")) + "/" +
                             (queryFlags != null && queryFlags.optBoolean("xGnarly")) +
-                            ", header signatures(X-Bogus/Dynosaur/Gnarly)=" +
+                            ", X-Bogus quality=" + (queryFlags == null ? "unknown" :
+                                    queryFlags.optString("xBogusStatus", "unknown")) +
+                            ", signature lengths(B/D/G)=" +
+                            (queryFlags == null ? 0 : queryFlags.optInt("xBogusLength", 0)) + "/" +
+                            (queryFlags == null ? 0 : queryFlags.optInt("xDynosaurLength", 0)) + "/" +
+                            (queryFlags == null ? 0 : queryFlags.optInt("xGnarlyLength", 0)) +
+                            ", odinId=" + (queryFlags != null && queryFlags.optBoolean("odinId")) +
+                            ", device_id=" + (queryFlags != null && queryFlags.optBoolean("deviceId")) +
+                            ", verifyFp=" + (queryFlags != null && queryFlags.optBoolean("verifyFp")) +
+                            ", WebIdLastTime=" + (queryFlags != null && queryFlags.optBoolean("webIdLastTime")) +
+                            ", browser_platform=" + (queryFlags != null && queryFlags.optBoolean("browserPlatform")) +
+                            ", region=" + (queryFlags != null && queryFlags.optBoolean("region")) +
+                            ", header signatures(B/D/G)=" +
                             (headerFlags != null && headerFlags.optBoolean("xBogus")) + "/" +
                             (headerFlags != null && headerFlags.optBoolean("xDynosaur")) + "/" +
                             (headerFlags != null && headerFlags.optBoolean("xGnarly")) +
@@ -207,7 +224,8 @@ public final class TikTokApi {
                 }
             }
             throw new ApiException("TikTok вернул неожиданный формат ответа: HTTP " + status +
-                    ", " + diagnosis + "." + extra + " Сканирование остановлено без удаления. " +
+                    " (" + envelope.optString("statusText", "") + "), " + diagnosis + "." + extra +
+                    " Сканирование остановлено без удаления. " +
                     "Открой свой профиль TikTok во встроенной вкладке Repost Cleaner и повтори сканирование позже.",
                     status, true, false);
         }
