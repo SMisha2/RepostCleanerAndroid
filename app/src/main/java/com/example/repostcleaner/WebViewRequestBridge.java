@@ -120,7 +120,7 @@ public final class WebViewRequestBridge {
                 "var signed={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
                 "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
                 "sdkWebmssdk:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler)};" +
-                "var t=await r.text();done({status:r.status,body:t,contentType:r.headers.get('content-type')||'',finalUrl:(new URL(r.url||u.toString(),window.location.href)).origin+(new URL(r.url||u.toString(),window.location.href)).pathname,signed:signed});" +
+                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),msToken:!!u.searchParams.get('msToken'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},signed:signed});" +
                 "}).catch(function(e){done({error:String(e)});});" +
                 "}catch(e){done({error:String(e)});}})();";
 
