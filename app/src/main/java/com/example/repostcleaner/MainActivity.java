@@ -450,7 +450,8 @@ public class MainActivity extends Activity {
                     "Причина: " + trace.optString("reason", "нет данных") + "\n";
         }
         traceReport += formatPreviousRequestTrace(trace.optJSONObject("previousRequest"));
-        String report = "Repost Cleaner 0.5.7\n" + traceReport +                "Состояние: " + mode + "\n" +
+        String report = "Repost Cleaner 0.5.7\n" + traceReport +
+                "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
                 "Ожидают проверки: " + store.getCount("submitted") + "\n" +
