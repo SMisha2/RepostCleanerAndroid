@@ -10,8 +10,8 @@ android {
         applicationId = "com.example.repostcleaner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.4.6"
+        versionCode = 14
+        versionName = "0.5.0"
     }
 
     buildTypes {

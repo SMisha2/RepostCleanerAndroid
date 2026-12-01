@@ -12,7 +12,7 @@ import java.util.Set;
 
 public final class TaskStore extends SQLiteOpenHelper {
     private static final String DB = "repost-cleaner.db";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
 
     public TaskStore(Context context) { super(context, DB, null, VERSION); }
 
@@ -21,6 +21,7 @@ public final class TaskStore extends SQLiteOpenHelper {
                 "video_id TEXT PRIMARY KEY, creator TEXT, description TEXT, url TEXT, " +
                 "status TEXT NOT NULL DEFAULT 'pending', error TEXT NOT NULL DEFAULT '', page INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE scan_cursors (cursor TEXT PRIMARY KEY)");
         put(db, "mode", "idle");
         put(db, "message", "Войди в TikTok, затем запусти сканирование.");
         put(db, "paused_from", "");
@@ -28,6 +29,8 @@ public final class TaskStore extends SQLiteOpenHelper {
         put(db, "removed", "0");
         put(db, "failed", "0");
         put(db, "sec_uid", "");
+        put(db, "scan_started_at", "");
+        put(db, "scan_completed_at", "");
     }
 
     private static void put(SQLiteDatabase db, String key, String value) {
@@ -36,7 +39,30 @@ public final class TaskStore extends SQLiteOpenHelper {
         db.insertWithOnConflict("meta", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) { }
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS scan_cursors (cursor TEXT PRIMARY KEY)");
+            put(db, "scan_started_at", "");
+            put(db, "scan_completed_at", "");
+        }
+    }
+
+    /** Cursor is marked complete only after its page has been committed. */
+    public synchronized boolean hasCompletedScanCursor(String cursor) {
+        if (cursor == null || cursor.isEmpty()) return false;
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT 1 FROM scan_cursors WHERE cursor=? LIMIT 1", new String[]{cursor})) {
+            return c.moveToFirst();
+        }
+    }
+
+    public synchronized void markScanCursorCompleted(String cursor) {
+        if (cursor == null || cursor.isEmpty()) return;
+        ContentValues values = new ContentValues();
+        values.put("cursor", cursor);
+        getWritableDatabase().insertWithOnConflict(
+                "scan_cursors", null, values, SQLiteDatabase.CONFLICT_IGNORE);
+    }
 
     public synchronized void set(String key, String value) {
         SQLiteDatabase db = getWritableDatabase();
@@ -68,6 +94,7 @@ public final class TaskStore extends SQLiteOpenHelper {
             if (!expectedMode.equals(getInside(db, "mode"))) return false;
             put(db, "mode", newMode);
             put(db, "message", message == null ? "" : message);
+            if ("scanned".equals(newMode)) put(db, "scan_completed_at", String.valueOf(System.currentTimeMillis()));
             db.setTransactionSuccessful();
             return true;
         } finally {
@@ -106,6 +133,7 @@ public final class TaskStore extends SQLiteOpenHelper {
         db.beginTransaction();
         try {
             db.delete("reposts", null, null);
+            db.delete("scan_cursors", null, null);
             put(db, "sec_uid", secUid);
             put(db, "scan_sec_uid", secUid);
             put(db, "scan_account", getInside(db, "account"));
@@ -115,6 +143,8 @@ public final class TaskStore extends SQLiteOpenHelper {
             put(db, "removed", "0");
             put(db, "failed", "0");
             put(db, "scan_cursor", "0");
+            put(db, "scan_started_at", String.valueOf(System.currentTimeMillis()));
+            put(db, "scan_completed_at", "");
             put(db, "scan_page", "0");
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
@@ -127,9 +157,13 @@ public final class TaskStore extends SQLiteOpenHelper {
         try {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
+                if (item == null) {
+                    throw new IllegalArgumentException("TikTok returned a malformed repost row; scan page was not committed.");
+                }
                 String id = item.optString("id", "");
-                if (id.isEmpty()) continue;
+                if (id.trim().isEmpty() || "null".equalsIgnoreCase(id)) {
+                    throw new IllegalArgumentException("TikTok returned a repost without a stable video ID; scan page was not committed.");
+                }
                 ContentValues cv = new ContentValues();
                 cv.put("video_id", id);
                 cv.put("creator", item.optString("creator", ""));
@@ -180,8 +214,14 @@ public final class TaskStore extends SQLiteOpenHelper {
     }
 
     public synchronized void resetInterrupted() {
-        ContentValues cv = new ContentValues(); cv.put("status", "pending");
+        // A process can die after TikTok accepted a POST but before SQLite was
+        // updated. Never replay an item left in "removing": its outcome is unknown.
+        // Move it to "submitted" and let the full-list verification decide.
+        ContentValues cv = new ContentValues();
+        cv.put("status", "submitted");
+        cv.put("error", "Приложение было прервано во время запроса. Требуется сверка с полным списком TikTok.");
         getWritableDatabase().update("reposts", cv, "status='removing'", null);
+        refreshCounts();
     }
 
     public synchronized void mark(String id, String status, String error) {
@@ -206,19 +246,22 @@ public final class TaskStore extends SQLiteOpenHelper {
     public synchronized void applyVerification(Set<String> presentIds) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
-        try (Cursor c = db.rawQuery("SELECT video_id FROM reposts", null)) {
+        try (Cursor c = db.rawQuery(
+                "SELECT video_id FROM reposts WHERE status IN ('submitted','removing')", null)) {
             while (c.moveToNext()) {
                 String id = c.getString(0);
                 ContentValues cv = new ContentValues();
                 if (presentIds.contains(id)) {
                     cv.put("status", "failed");
-                    cv.put("error", "TikTok всё ещё показывает этот репост после проверки.");
+                    cv.put("error", "TikTok всё ещё показывает этот репост после полной проверки.");
                 } else {
                     cv.put("status", "removed");
                     cv.put("error", "");
                 }
                 db.update("reposts", cv, "video_id=?", new String[]{id});
             }
+            // Never infer success for an item whose removal request was not submitted.
+            // Existing "failed" rows remain failed even if they are absent from this list.
             put(db, "removed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='removed'", null)));
             put(db, "failed", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts WHERE status='failed'", null)));
             put(db, "total", String.valueOf(count(db, "SELECT COUNT(*) FROM reposts", null)));
@@ -260,6 +303,9 @@ public final class TaskStore extends SQLiteOpenHelper {
             out.put("pending", getCount("pending") + getCount("removing") + getCount("submitted"));
             out.put("submitted", getCount("submitted"));
             out.put("secUid", get("sec_uid", ""));
+            out.put("scanPage", Integer.parseInt(get("scan_page", "0")));
+            out.put("scanStartedAt", get("scan_started_at", ""));
+            out.put("scanCompletedAt", get("scan_completed_at", ""));
         } catch (Exception ignored) { }
         return out;
     }

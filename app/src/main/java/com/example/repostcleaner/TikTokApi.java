@@ -14,11 +14,18 @@ public final class TikTokApi {
         public final int httpCode;
         public final boolean safetyStop;
         public final boolean retryable;
+        // True when a POST may have reached TikTok but its result was not received.
+        // Such requests must never be replayed automatically.
+        public final boolean outcomeUnknown;
         public ApiException(String message, int httpCode, boolean safetyStop, boolean retryable) {
+            this(message, httpCode, safetyStop, retryable, false);
+        }
+        public ApiException(String message, int httpCode, boolean safetyStop, boolean retryable, boolean outcomeUnknown) {
             super(message);
             this.httpCode = httpCode;
             this.safetyStop = safetyStop;
             this.retryable = retryable;
+            this.outcomeUnknown = outcomeUnknown;
         }
     }
 
@@ -59,12 +66,24 @@ public final class TikTokApi {
             envelope = WebViewRequestBridge.request(endpoint, method,
                     "POST".equals(method) ? "" : null, secUid, 45000L);
         } catch (SocketTimeoutException timeout) {
-            throw new ApiException("TikTok не ответил вовремя. Повторю запрос позже.", -1, false, true);
+            boolean ambiguous = "POST".equals(method);
+            throw new ApiException(ambiguous
+                    ? "TikTok не ответил после запроса снятия. Результат неизвестен; повторно отправлять его автоматически небезопасно."
+                    : "TikTok не ответил вовремя. Повторю запрос позже.",
+                    -1, ambiguous, !ambiguous, ambiguous);
         } catch (java.util.concurrent.TimeoutException timeout) {
-            throw new ApiException("Страница TikTok не завершила запрос вовремя. Повторю позже.", -1, false, true);
+            boolean ambiguous = "POST".equals(method);
+            throw new ApiException(ambiguous
+                    ? "Истекло ожидание ответа TikTok после запроса снятия. Результат неизвестен; запрос не будет отправлен повторно."
+                    : "Страница TikTok не завершила запрос вовремя. Повторю позже.",
+                    -1, ambiguous, !ambiguous, ambiguous);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new ApiException("Запрос TikTok был прерван. Прогресс сохранён.", -1, false, true);
+            boolean ambiguous = "POST".equals(method);
+            throw new ApiException(ambiguous
+                    ? "Ожидание было прервано после отправки запроса снятия. Результат неизвестен; автоматический повтор запрещён."
+                    : "Запрос TikTok был прерван. Прогресс сохранён.",
+                    -1, ambiguous, !ambiguous, ambiguous);
         } catch (java.io.IOException io) {
             String detail = io.getMessage() == null ? "" : io.getMessage();
             if (detail.contains("does not match the scanned account") ||
@@ -72,15 +91,24 @@ public final class TikTokApi {
                 throw new ApiException("Открытый аккаунт TikTok не совпадает с аккаунтом исходного сканирования. Очистка приостановлена; переключись на правильный аккаунт.",
                         -1, true, false);
             }
-            throw new ApiException("Не удалось выполнить запрос в открытой странице TikTok: " +
-                    detail, -1, false, true);
+            boolean ambiguous = "POST".equals(method);
+            throw new ApiException(ambiguous
+                    ? "Соединение прервалось после отправки запроса снятия. TikTok мог его принять; повтор запрещён до сверки списка."
+                    : "Не удалось выполнить запрос в открытой странице TikTok: " + detail,
+                    -1, ambiguous, !ambiguous, ambiguous);
         }
 
         int status = envelope.optInt("status", -1);
         if (status == 401) throw new ApiException("TikTok завершил сессию. Войди в аккаунт заново.", status, true, false);
         if (status == 403) throw new ApiException("TikTok отклонил запрос (403). Остановил работу для защиты аккаунта.", status, true, false);
         if (status == 429) throw new ApiException("TikTok ограничил частоту запросов (429). Остановил работу; попробуй позже.", status, true, false);
-        if (status >= 500) throw new ApiException("Сервер TikTok временно недоступен (" + status + "). Повторю запрос.", status, false, true);
+        if (status >= 500) {
+            boolean ambiguous = "POST".equals(method);
+            throw new ApiException(ambiguous
+                    ? "TikTok вернул HTTP " + status + " на запрос снятия. Итог операции неизвестен; автоматический повтор запрещён."
+                    : "Сервер TikTok временно недоступен (" + status + "). Повторю запрос.",
+                    status, ambiguous, !ambiguous, ambiguous);
+        }
         if (status >= 400) throw new ApiException(
                 "TikTok вернул HTTP " + status + ". Остановил запросы, чтобы не повторять потенциально неверное действие.",
                 status, true, false);
@@ -143,13 +171,11 @@ public final class TikTokApi {
         JSONObject nested = response.optJSONObject("data");
         if (nested != null) payload = nested;
 
-        JSONArray raw = payload.optJSONArray("itemList");
-        if (raw == null) raw = payload.optJSONArray("item_list");
-        if (raw == null) raw = payload.optJSONArray("aweme_list");
+        JSONArray raw = firstArray(payload, "itemList", "item_list", "aweme_list",
+                "awemeList", "items", "repostList", "repost_list");
         if (raw == null && payload != response) {
-            raw = response.optJSONArray("itemList");
-            if (raw == null) raw = response.optJSONArray("item_list");
-            if (raw == null) raw = response.optJSONArray("aweme_list");
+            raw = firstArray(response, "itemList", "item_list", "aweme_list",
+                    "awemeList", "items", "repostList", "repost_list");
             if (raw != null) payload = response;
         }
         if (raw == null) {
@@ -201,16 +227,15 @@ public final class TikTokApi {
 
         Object hasMoreValue = payload.has("hasMore") ? payload.opt("hasMore") :
                 (payload.has("has_more") ? payload.opt("has_more") :
-                (response.has("hasMore") ? response.opt("hasMore") : response.opt("has_more")));
-        if (!(hasMoreValue instanceof Boolean) &&
-                !(hasMoreValue instanceof String &&
-                        ("true".equalsIgnoreCase((String) hasMoreValue) ||
-                         "false".equalsIgnoreCase((String) hasMoreValue)))) {
-            throw new ApiException("TikTok не сообщил, есть ли следующая страница (hasMore). Полноту списка подтвердить нельзя — удаление запрещено.",
+                (payload.has("has_more_items") ? payload.opt("has_more_items") :
+                (response.has("hasMore") ? response.opt("hasMore") :
+                (response.has("has_more") ? response.opt("has_more") : response.opt("has_more_items")))));
+        Boolean parsedHasMore = parseBooleanFlag(hasMoreValue);
+        if (parsedHasMore == null) {
+            throw new ApiException("TikTok не сообщил корректный признак следующей страницы (hasMore). Полноту списка подтвердить нельзя — удаление запрещено.",
                     200, true, false);
         }
-        boolean hasMore = hasMoreValue instanceof Boolean ?
-                (Boolean) hasMoreValue : Boolean.parseBoolean((String) hasMoreValue);
+        boolean hasMore = parsedHasMore;
 
         Object cursorValue = payload.has("cursor") ? payload.opt("cursor") : response.opt("cursor");
         String next = cursorValue == null || cursorValue == JSONObject.NULL ? cursor :
@@ -221,6 +246,31 @@ public final class TikTokApi {
                     200, true, false);
         }
         return new Page(normalized, next, hasMore);
+    }
+
+    private static JSONArray firstArray(JSONObject object, String... names) {
+        if (object == null) return null;
+        for (String name : names) {
+            JSONArray value = object.optJSONArray(name);
+            if (value != null) return value;
+        }
+        return null;
+    }
+
+    private static Boolean parseBooleanFlag(Object value) {
+        if (value instanceof Boolean) return (Boolean) value;
+        if (value instanceof Number) {
+            int number = ((Number) value).intValue();
+            if (number == 0) return false;
+            if (number == 1) return true;
+            return null;
+        }
+        if (value instanceof String) {
+            String text = ((String) value).trim();
+            if ("true".equalsIgnoreCase(text) || "1".equals(text)) return true;
+            if ("false".equalsIgnoreCase(text) || "0".equals(text)) return false;
+        }
+        return null;
     }
 
     public void removeRepost(String videoId) throws Exception {

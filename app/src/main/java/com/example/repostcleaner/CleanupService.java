@@ -46,7 +46,9 @@ public class CleanupService extends Service {
 
         if (ACTION_PAUSE.equals(action)) {
             store.pause("Пауза. Очередь сохранена на телефоне.");
-            releaseWakeLock();
+            // Do not drop the CPU lock while an in-flight request is still resolving.
+            // The worker releases it as soon as it reaches a safe pause boundary.
+            if (worker == null || !worker.isAlive()) releaseWakeLock();
             updateNotification();
             return START_STICKY;
         }
@@ -161,6 +163,7 @@ public class CleanupService extends Service {
         } finally {
             synchronized (this) { worker = null; }
             String mode = store.get("mode", "idle");
+            if ("paused".equals(mode)) releaseWakeLock();
             if (!destroyed && ("scanning".equals(mode) || "deleting".equals(mode))) startWorker();
         }
     }
@@ -176,13 +179,16 @@ public class CleanupService extends Service {
         if (!api.hasSession()) throw new TikTokApi.ApiException("Сессия TikTok не найдена. Открой приложение и войди заново.", 401, true, false);
 
         String cursor = store.get("scan_cursor", "0");
-        Set<String> visited = new HashSet<>();
         int pageNumber;
         try { pageNumber = Integer.parseInt(store.get("scan_page", "0")); }
         catch (NumberFormatException ignored) { pageNumber = 0; }
         int pageSize = 30;
         while (isMode("scanning")) {
-            if (!visited.add(cursor)) throw new IllegalStateException("TikTok вернул повторяющийся курсор. Сканирование остановлено.");
+            if (store.hasCompletedScanCursor(cursor)) {
+                throw new TikTokApi.ApiException(
+                        "TikTok повторно выдал уже обработанный курсор. Сканирование остановлено; неполный список нельзя использовать для удаления.",
+                        200, true, false);
+            }
             TikTokApi.Page page = requestPageWithRetry(api, cursor, pageSize, "scanning");
             if (!isMode("scanning")) {
                 if ("stopped".equals(store.get("mode", ""))) finishService();
@@ -190,6 +196,7 @@ public class CleanupService extends Service {
             }
             pageNumber++;
             store.addPage(page.items, pageNumber, page.cursor);
+            store.markScanCursorCompleted(cursor);
             updateNotification();
             if (!page.hasMore) {
                 boolean completed = store.setModeIfCurrent(
@@ -265,6 +272,14 @@ public class CleanupService extends Service {
                     store.set("message", "Запрос отправлен. Итог будет засчитан только после проверки списка TikTok.");
                     updateNotification();
                 } catch (TikTokApi.ApiException e) {
+                    if (e.outcomeUnknown) {
+                        // The server may have applied the action before the connection failed.
+                        // Persist as submitted so resume/restart never blindly replays this POST.
+                        store.mark(id, "submitted", e.getMessage());
+                        store.set("message", e.getMessage() + " Элемент сохранён для итоговой сверки.");
+                        updateNotification();
+                        throw e;
+                    }
                     if (e.safetyStop) throw e;
                     if (e.retryable) {
                         long delay = retryDelay(attempt++);
@@ -285,9 +300,10 @@ public class CleanupService extends Service {
 
             if (!isMode("deleting")) break;
             groupCount++;
-            long delay = 1100 + RANDOM.nextInt(900);
-            if (groupCount >= 40) {
-                delay += 5000 + RANDOM.nextInt(7000);
+            // Conservative pacing reduces burst traffic and is friendlier to weak networks.
+            long delay = 1800 + RANDOM.nextInt(1200);
+            if (groupCount >= 25) {
+                delay += 8000 + RANDOM.nextInt(7000);
                 groupCount = 0;
             }
             if (!interruptibleDelay(delay, "deleting")) break;
