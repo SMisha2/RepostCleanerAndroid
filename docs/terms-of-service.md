@@ -1,3 +1,7 @@
+---
+permalink: /terms-of-service/
+---
+
 # Repost Cleaner — Terms of Service
 
 **Effective date: 1 December 2026**
