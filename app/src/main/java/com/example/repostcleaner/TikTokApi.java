@@ -190,11 +190,15 @@ public final class TikTokApi {
         }
         JSONObject diagnostic = new JSONObject();
         JSONObject requestParams = envelope.optJSONObject("requestParams");
-        JSONObject signing = envelope.optJSONObject("signed");
+        JSONObject responseUrlFlags = envelope.optJSONObject("responseUrlFlags");
+        JSONObject requestAttempt = envelope.optJSONObject("requestAttempt");
+        JSONObject networkRequest = envelope.optJSONObject("networkRequest");
         JSONObject localSession = envelope.optJSONObject("localSession");
         JSONObject responseHeaders = envelope.optJSONObject("headers");
         if (requestParams != null) diagnostic.put("requestParams", requestParams);
-        if (signing != null) diagnostic.put("signed", signing);
+        if (responseUrlFlags != null) diagnostic.put("responseUrlFlags", responseUrlFlags);
+        if (requestAttempt != null) diagnostic.put("requestAttempt", requestAttempt);
+        if (networkRequest != null) diagnostic.put("networkRequest", networkRequest);
         if (localSession != null) diagnostic.put("localSession", localSession);
         if (responseHeaders != null) diagnostic.put("headers", responseHeaders);
         diagnostic.put("bodyLength", envelope.optInt("bodyLength", responseBody.length()));
@@ -246,7 +250,9 @@ public final class TikTokApi {
                     response.optString("statusMsg", response.optString("message", "")));
             JSONObject diagnostic = response.optJSONObject("__repostCleanerDiagnostics");
             JSONObject requestParams = diagnostic == null ? null : diagnostic.optJSONObject("requestParams");
-            JSONObject signed = diagnostic == null ? null : diagnostic.optJSONObject("signed");
+            JSONObject responseUrlFlags = diagnostic == null ? null : diagnostic.optJSONObject("responseUrlFlags");
+            JSONObject requestAttempt = diagnostic == null ? null : diagnostic.optJSONObject("requestAttempt");
+            JSONObject networkRequest = diagnostic == null ? null : diagnostic.optJSONObject("networkRequest");
             JSONObject localSession = diagnostic == null ? null : diagnostic.optJSONObject("localSession");
             JSONObject headers = diagnostic == null ? null : diagnostic.optJSONObject("headers");
             String requestShape = requestParams == null ? "параметры запроса не зарегистрированы" :
@@ -266,28 +272,62 @@ public final class TikTokApi {
                     ", источник msToken=" + localSession.optString("msTokenSource", "неизвестен") +
                     ", ttwid=" + localSession.optBoolean("ttwidAvailable") +
                     ", odin_tt=" + localSession.optBoolean("odinIdAvailable");
-            String signingShape = signed == null ? "подпись не зарегистрирована" :
-                    "msToken=" + signed.optBoolean("msToken") +
-                    ", X-Bogus=" + signed.optBoolean("xBogus") +
-                    ", X-Dynosaur=" + signed.optBoolean("xDynosaur") +
-                    ", X-Gnarly=" + signed.optBoolean("xGnarly") +
-                    ", SDK global=" + signed.optBoolean("sdkWebmssdkGlobal") +
-                    ", SDK storage=" + signed.optBoolean("sdkWebmssdkStorage") +
-                    ", SDK script=" + signed.optBoolean("sdkWebmssdkScript") +
-                    ", SDK resource=" + signed.optBoolean("sdkWebmssdkResource") +
-                    ", fetch native=" + signed.optBoolean("fetchNative");
+            String responseUrlShape = responseUrlFlags == null ? "URL ответа не зарегистрирован" :
+                    "msToken=" + responseUrlFlags.optBoolean("msToken") +
+                    ", X-Bogus=" + responseUrlFlags.optBoolean("xBogus") +
+                    ", X-Dynosaur=" + responseUrlFlags.optBoolean("xDynosaur") +
+                    ", X-Gnarly=" + responseUrlFlags.optBoolean("xGnarly") +
+                    ", SDK global=" + responseUrlFlags.optBoolean("sdkWebmssdkGlobal") +
+                    ", SDK storage=" + responseUrlFlags.optBoolean("sdkWebmssdkStorage") +
+                    ", SDK script=" + responseUrlFlags.optBoolean("sdkWebmssdkScript") +
+                    ", SDK resource=" + responseUrlFlags.optBoolean("sdkWebmssdkResource") +
+                    ", fetch native=" + responseUrlFlags.optBoolean("fetchNative") +
+                    " (это URL из Response, не доказательство состава сетевого запроса)";
+            String attemptShape = requestAttempt == null ? "JS fetch параметры не зарегистрированы" :
+                    "method=" + requestAttempt.optString("method", "?") +
+                    ", path=" + requestAttempt.optString("path", "?") +
+                    ", queryKeys=" + requestAttempt.optJSONArray("queryKeyNames") +
+                    ", headers=" + requestAttempt.optJSONArray("headerNames") +
+                    ", bodyLength=" + requestAttempt.optInt("bodyLength", 0);
+            String networkShape;
+            if (networkRequest == null || !networkRequest.optBoolean("captured")) {
+                networkShape = "фактический сетевой запрос WebView не перехвачен (" +
+                        (networkRequest == null ? "нет данных" : networkRequest.optString("reason", "причина не указана")) + ")";
+            } else {
+                JSONObject queryFlags = networkRequest.optJSONObject("queryFlags");
+                JSONObject headerFlags = networkRequest.optJSONObject("headerFlags");
+                networkShape = "method=" + networkRequest.optString("method", "?") +
+                        ", host=" + networkRequest.optString("host", "?") +
+                        ", path=" + networkRequest.optString("path", "?") +
+                        ", queryKeys=" + networkRequest.optJSONArray("queryKeys") +
+                        ", headers=" + networkRequest.optJSONArray("headerNames") +
+                        ", querySignatures(X-Bogus/Dynosaur/Gnarly)=" +
+                        (queryFlags != null && queryFlags.optBoolean("xBogus")) + "/" +
+                        (queryFlags != null && queryFlags.optBoolean("xDynosaur")) + "/" +
+                        (queryFlags != null && queryFlags.optBoolean("xGnarly")) +
+                        ", headerSignatures(X-Bogus/Dynosaur/Gnarly)=" +
+                        (headerFlags != null && headerFlags.optBoolean("xBogus")) + "/" +
+                        (headerFlags != null && headerFlags.optBoolean("xDynosaur")) + "/" +
+                        (headerFlags != null && headerFlags.optBoolean("xGnarly")) +
+                        ", redirect=" + networkRequest.optBoolean("isRedirect") +
+                        ", frame=" + networkRequest.optBoolean("isMainFrame");
+            }
             String responseShape = "status_code=" + code +
                     ", hasMore=" + response.opt("hasMore") +
                     ", cursor=" + response.opt("cursor") +
                     ", bodyLength=" + (diagnostic == null ? 0 : diagnostic.optInt("bodyLength", 0)) +
-                    ", Content-Type=" + (diagnostic == null ? "не указан" : diagnostic.optString("contentType", "не указан"));
+                    ", Content-Type=" + (diagnostic == null ? "не указан" : diagnostic.optString("contentType", "не указан")) +
+                    ", status_msg=" + (detail.isEmpty() ? "пусто" : detail);
             String logId = headers == null ? "" : headers.optString("x-tt-logid", "");
             throw new ApiException(
                     "TikTok вернул HTTP 200, но не прислал массив репостов (itemList/aweme_list). " +
-                    responseShape + ". Запрос: " + requestShape + ". Локальная сессия: " + sessionShape +
-                    ". Подпись: " + signingShape +
-                    (logId.isEmpty() ? "" : ". TikTok log ID: " + logId) + ". " +
-                    (detail.isEmpty() ? "Поля ответа: " + keys : detail) +
+                    responseShape + ". Параметры запроса из JS: " + requestShape +
+                    ". Попытка fetch: " + attemptShape +
+                    ". Фактический запрос WebView: " + networkShape +
+                    ". Локальная сессия: " + sessionShape +
+                    ". Диагностика SDK/Response.url: " + responseUrlShape +
+                    (logId.isEmpty() ? "" : ". TikTok log ID: " + logId) +
+                    ". Поля ответа: " + keys +
                     ". Это не считается пустым списком: сканирование остановлено, удаление запрещено.",
                     200, true, false);
         }

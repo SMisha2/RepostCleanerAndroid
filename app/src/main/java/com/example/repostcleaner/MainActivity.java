@@ -22,6 +22,7 @@ import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -116,7 +117,7 @@ public class MainActivity extends Activity {
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(11), 0, 0, 0);
         brand.addView(text("Repost Cleaner", 18, WHITE, true));
-        brand.addView(text("Очистка репостов TikTok · 0.5.2", 11, MUTED, false));
+        brand.addView(text("Очистка репостов TikTok · 0.5.3", 11, MUTED, false));
         hero.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
 
         Button helpTop = button("?", 0xff293448, WHITE);
@@ -392,7 +393,7 @@ public class MainActivity extends Activity {
 
     private void showDiagnosticsDialog() {
         String mode = store.get("mode", "idle");
-        String report = "Repost Cleaner 0.5.2\n" +
+        String report = "Repost Cleaner 0.5.3\n" +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
@@ -523,6 +524,13 @@ public class MainActivity extends Activity {
 
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                // Passive diagnostics only: inspect TikTok repost request metadata and let WebView
+                // perform the original request unchanged.
+                WebViewRequestBridge.observeNetworkRequest(request);
+                return null;
+            }
+
             @Override public void onPageFinished(WebView view, String url) {
                 if (isTikTok(url)) {
                     // Commit the WebView cookie jar to app-private storage after TikTok updates it.
