@@ -35,16 +35,18 @@ public final class WebViewRequestBridge {
             new ConcurrentHashMap<>();
     private static volatile WebView webView;
     private static final Object NETWORK_TRACE_LOCK = new Object();
-    private static volatile JSONObject LAST_NETWORK_REQUEST;
-    private static volatile JSONObject LAST_PREVIOUS_NETWORK_REQUEST;
+    // The page baseline is kept separately from app-initiated API calls.
+    private static volatile JSONObject LAST_PAGE_NETWORK_REQUEST;
+    private static volatile JSONObject LAST_SCAN_NETWORK_REQUEST;
     private static volatile long NETWORK_TRACE_STARTED_AT;
+    private static volatile boolean SCAN_REQUEST_ACTIVE;
 
     /** Starts a one-request diagnostic window; secret values are never copied. */
     private static long beginNetworkTrace() {
         synchronized (NETWORK_TRACE_LOCK) {
-            LAST_PREVIOUS_NETWORK_REQUEST = copyJson(LAST_NETWORK_REQUEST);
             NETWORK_TRACE_STARTED_AT = System.currentTimeMillis();
-            LAST_NETWORK_REQUEST = null;
+            LAST_SCAN_NETWORK_REQUEST = null;
+            SCAN_REQUEST_ACTIVE = true;
             return NETWORK_TRACE_STARTED_AT;
         }
     }
@@ -160,7 +162,15 @@ public final class WebViewRequestBridge {
             trace.put("isRedirect", request.isRedirect());
 
             synchronized (NETWORK_TRACE_LOCK) {
-                if (capturedAt >= NETWORK_TRACE_STARTED_AT) LAST_NETWORK_REQUEST = trace;
+                if (SCAN_REQUEST_ACTIVE) {
+                    if (capturedAt >= NETWORK_TRACE_STARTED_AT) {
+                        LAST_SCAN_NETWORK_REQUEST = trace;
+                    }
+                } else {
+                    // Requests observed while no app API call is active are the page baseline.
+                    // Keep the last one even after a later scan starts.
+                    LAST_PAGE_NETWORK_REQUEST = trace;
+                }
             }
         } catch (Exception ignored) {
             // Diagnostics must never interfere with a TikTok page request.
@@ -177,32 +187,43 @@ public final class WebViewRequestBridge {
 
     private static JSONObject networkTraceSince(long startedAt) {
         synchronized (NETWORK_TRACE_LOCK) {
-            JSONObject trace = LAST_NETWORK_REQUEST;
+            JSONObject scan = LAST_SCAN_NETWORK_REQUEST;
             JSONObject result;
-            if (trace == null || trace.optLong("capturedAtEpochMs", 0L) < startedAt) {
-                result = missingTrace("No matching TikTok repost request was observed by WebViewClient");
+            if (scan == null || scan.optLong("capturedAtEpochMs", 0L) < startedAt) {
+                result = missingTrace("No matching scan request was observed by WebViewClient");
             } else {
-                result = copyJson(trace);
+                result = copyJson(scan);
             }
             try {
-                result.put("previousRequest", LAST_PREVIOUS_NETWORK_REQUEST == null
-                        ? missingTrace("No earlier matching TikTok request was observed before this request")
-                        : copyJson(LAST_PREVIOUS_NETWORK_REQUEST));
+                result.put("pageRequest", LAST_PAGE_NETWORK_REQUEST == null
+                        ? missingTrace("No page request to /api/repost/item_list/ was observed before or between scans")
+                        : copyJson(LAST_PAGE_NETWORK_REQUEST));
             } catch (JSONException ignored) { }
             return result;
         }
     }
 
-    /** Returns the latest sanitized request trace for the diagnostics screen. */
+    private static void endNetworkTrace(long startedAt) {
+        synchronized (NETWORK_TRACE_LOCK) {
+            if (NETWORK_TRACE_STARTED_AT == startedAt) SCAN_REQUEST_ACTIVE = false;
+        }
+    }
+
+    /** Returns separate sanitized page and scan request traces for the diagnostics screen. */
     public static JSONObject getLastNetworkTrace() {
         synchronized (NETWORK_TRACE_LOCK) {
-            JSONObject result = LAST_NETWORK_REQUEST == null
-                    ? missingTrace("No TikTok repost endpoint request has been observed in this app session")
-                    : copyJson(LAST_NETWORK_REQUEST);
+            JSONObject scan = LAST_SCAN_NETWORK_REQUEST;
+            JSONObject page = LAST_PAGE_NETWORK_REQUEST;
+            JSONObject result = scan != null ? copyJson(scan) :
+                    page != null ? copyJson(page) :
+                            missingTrace("No TikTok repost endpoint request has been observed in this app session");
             try {
-                result.put("previousRequest", LAST_PREVIOUS_NETWORK_REQUEST == null
-                        ? missingTrace("No earlier matching TikTok request was observed before this request")
-                        : copyJson(LAST_PREVIOUS_NETWORK_REQUEST));
+                result.put("scanRequest", scan == null
+                        ? missingTrace("No scan request has been observed in this app session")
+                        : copyJson(scan));
+                result.put("pageRequest", page == null
+                        ? missingTrace("No page request to /api/repost/item_list/ has been observed; open the Reposts tab and wait for it to load")
+                        : copyJson(page));
             } catch (JSONException ignored) { }
             return result;
         }
@@ -345,6 +366,7 @@ public final class WebViewRequestBridge {
             throw new IOException("TikTok browser request failed.", cause);
         } finally {
             PENDING.remove(id);
+            endNetworkTrace(traceStartedAt);
         }
     }
 }
