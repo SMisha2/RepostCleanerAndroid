@@ -1,3 +1,7 @@
+---
+permalink: /privacy-policy/
+---
+
 # Repost Cleaner — Privacy Policy
 
 **Effective date: 1 December 2026**
