@@ -409,6 +409,18 @@ public class MainActivity extends Activity {
                     (queryFlags != null && queryFlags.optBoolean("xBogus")) + "/" +
                     (queryFlags != null && queryFlags.optBoolean("xDynosaur")) + "/" +
                     (queryFlags != null && queryFlags.optBoolean("xGnarly")) + "\n" +
+                    "Качество X-Bogus: " + (queryFlags == null ? "unknown" :
+                            queryFlags.optString("xBogusStatus", "unknown")) + "\n" +
+                    "Длины подписей B/D/G: " +
+                    (queryFlags == null ? 0 : queryFlags.optInt("xBogusLength", 0)) + "/" +
+                    (queryFlags == null ? 0 : queryFlags.optInt("xDynosaurLength", 0)) + "/" +
+                    (queryFlags == null ? 0 : queryFlags.optInt("xGnarlyLength", 0)) + "\n" +
+                    "Контекст запроса: odinId=" + (queryFlags != null && queryFlags.optBoolean("odinId")) +
+                    ", device_id=" + (queryFlags != null && queryFlags.optBoolean("deviceId")) +
+                    ", verifyFp=" + (queryFlags != null && queryFlags.optBoolean("verifyFp")) +
+                    ", WebIdLastTime=" + (queryFlags != null && queryFlags.optBoolean("webIdLastTime")) +
+                    ", browser_platform=" + (queryFlags != null && queryFlags.optBoolean("browserPlatform")) +
+                    ", region=" + (queryFlags != null && queryFlags.optBoolean("region")) + "\n" +
                     "Подписи в headers (X-Bogus/Dynosaur/Gnarly): " +
                     (headerFlags != null && headerFlags.optBoolean("xBogus")) + "/" +
                     (headerFlags != null && headerFlags.optBoolean("xDynosaur")) + "/" +
@@ -417,7 +429,7 @@ public class MainActivity extends Activity {
             traceReport = "Последний наблюдавшийся запрос TikTok: не найден\n" +
                     "Причина: " + trace.optString("reason", "нет данных") + "\n";
         }
-        String report = "Repost Cleaner 0.5.5\n" + traceReport +
+        String report = "Repost Cleaner 0.5.6\n" + traceReport +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
