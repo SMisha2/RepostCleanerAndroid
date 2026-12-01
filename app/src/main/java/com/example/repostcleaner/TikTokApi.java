@@ -380,27 +380,27 @@ public final class TikTokApi {
                         ", redirect=" + networkRequest.optBoolean("isRedirect") +
                         ", frame=" + networkRequest.optBoolean("isMainFrame");
             }
-            JSONObject previousRequest = networkRequest == null ? null :
-                    networkRequest.optJSONObject("previousRequest");
-            String previousNetworkShape;
-            if (previousRequest == null || !previousRequest.optBoolean("captured")) {
-                previousNetworkShape = "предыдущий наблюдавшийся запрос: не найден (" +
-                        (previousRequest == null ? "нет данных" :
-                                previousRequest.optString("reason", "причина не указана")) + ")";
+            JSONObject pageRequest = networkRequest == null ? null :
+                    networkRequest.optJSONObject("pageRequest");
+            String pageNetworkShape;
+            if (pageRequest == null || !pageRequest.optBoolean("captured")) {
+                pageNetworkShape = "запрос страницы TikTok до сканирования не зафиксирован (" +
+                        (pageRequest == null ? "нет данных" :
+                                pageRequest.optString("reason", "причина не указана")) + ")";
             } else {
-                JSONObject previousFlags = previousRequest.optJSONObject("queryFlags");
-                previousNetworkShape = "предыдущий запрос перед текущим вызовом=" +
-                        previousRequest.optString("method", "?") + " " +
-                        previousRequest.optString("host", "?") +
-                        previousRequest.optString("path", "?") +
-                        ", X-Bogus quality=" + (previousFlags == null ? "unknown" :
-                                previousFlags.optString("xBogusStatus", "unknown")) +
+                JSONObject pageFlags = pageRequest.optJSONObject("queryFlags");
+                pageNetworkShape = "запрос страницы TikTok=" +
+                        pageRequest.optString("method", "?") + " " +
+                        pageRequest.optString("host", "?") +
+                        pageRequest.optString("path", "?") +
+                        ", X-Bogus quality=" + (pageFlags == null ? "unknown" :
+                                pageFlags.optString("xBogusStatus", "unknown")) +
                         ", signature lengths B/D/G=" +
-                        (previousFlags == null ? 0 : previousFlags.optInt("xBogusLength", 0)) + "/" +
-                        (previousFlags == null ? 0 : previousFlags.optInt("xDynosaurLength", 0)) + "/" +
-                        (previousFlags == null ? 0 : previousFlags.optInt("xGnarlyLength", 0)) +
-                        ", queryKeys=" + previousRequest.optJSONArray("queryKeys") +
-                        ", capturedAt=" + previousRequest.optLong("capturedAtEpochMs", 0L);
+                        (pageFlags == null ? 0 : pageFlags.optInt("xBogusLength", 0)) + "/" +
+                        (pageFlags == null ? 0 : pageFlags.optInt("xDynosaurLength", 0)) + "/" +
+                        (pageFlags == null ? 0 : pageFlags.optInt("xGnarlyLength", 0)) +
+                        ", queryKeys=" + pageRequest.optJSONArray("queryKeys") +
+                        ", capturedAt=" + pageRequest.optLong("capturedAtEpochMs", 0L);
             }
             String signatureWarning = "";
             if (networkRequest != null) {
@@ -423,7 +423,7 @@ public final class TikTokApi {
                     responseShape + ". Параметры запроса из JS: " + requestShape +
                     ". Попытка fetch: " + attemptShape +
                     ". Фактический запрос WebView: " + networkShape +
-                    ". " + previousNetworkShape + "." + signatureWarning +
+                    ". " + pageNetworkShape + "." + signatureWarning +
                     ". Локальная сессия: " + sessionShape +
                     ". Диагностика SDK/Response.url: " + responseUrlShape +
                     (logId.isEmpty() ? "" : ". TikTok log ID: " + logId) +
