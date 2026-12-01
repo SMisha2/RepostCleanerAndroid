@@ -91,6 +91,10 @@ public final class TikTokApi {
                 throw new ApiException("Открытый аккаунт TikTok не совпадает с аккаунтом исходного сканирования. Очистка приостановлена; переключись на правильный аккаунт.",
                         -1, true, false);
             }
+            if (detail.contains("no msToken")) {
+                throw new ApiException("В WebView нет токена msToken (localStorage xmst или cookie). Обнови свой профиль TikTok, дождись полной загрузки страницы и повтори сканирование. Никаких действий с репостами не выполнено.",
+                        -1, true, false);
+            }
             boolean ambiguous = "POST".equals(method);
             throw new ApiException(ambiguous
                     ? "Соединение прервалось после отправки запроса снятия. TikTok мог его принять; повтор запрещён до сверки списка."
@@ -259,6 +263,7 @@ public final class TikTokApi {
                     "xmst=" + localSession.optBoolean("xmstAvailable") +
                     " (длина " + localSession.optInt("xmstLength", 0) + ")" +
                     ", cookie msToken=" + localSession.optBoolean("cookieMsTokenAvailable") +
+                    ", источник msToken=" + localSession.optString("msTokenSource", "неизвестен") +
                     ", ttwid=" + localSession.optBoolean("ttwidAvailable") +
                     ", odin_tt=" + localSession.optBoolean("odinIdAvailable");
             String signingShape = signed == null ? "подпись не зарегистрирована" :
