@@ -115,17 +115,20 @@ public final class TikTokApi {
         if (status < 0) throw new ApiException("Не удалось получить HTTP-статус ответа TikTok.", status, false, true);
 
         JSONObject requestSigning = envelope.optJSONObject("signed");
-        if (requestSigning == null ||
+        // Listing reposts is a read-only GET. Do not block diagnostics solely because
+        // TikTok did not append its private signing parameters; inspect the actual JSON
+        // response and require a valid list schema below. Destructive POST remains gated.
+        if ("POST".equals(method) && (requestSigning == null ||
                 !requestSigning.optBoolean("xGnarly", false) ||
                 !requestSigning.optBoolean("xDynosaur", false) ||
-                !requestSigning.optBoolean("msToken", false)) {
+                !requestSigning.optBoolean("msToken", false))) {
             String state = requestSigning == null ? "SDK-подпись не обнаружена" :
                     "msToken=" + requestSigning.optBoolean("msToken", false) +
                     ", X-Gnarly=" + requestSigning.optBoolean("xGnarly", false) +
                     ", X-Dynosaur=" + requestSigning.optBoolean("xDynosaur", false) +
                     ", X-Bogus=" + requestSigning.optBoolean("xBogus", false);
-            throw new ApiException("TikTok не сформировал полную браузерную подпись для запроса (" +
-                    state + "). Действие остановлено без удаления.",
+            throw new ApiException("TikTok не сформировал полную браузерную подпись для запроса снятия (" +
+                    state + "). Удаление остановлено без отправки.",
                     status, true, false);
         }
         String responseBody = envelope.optString("body", "");
