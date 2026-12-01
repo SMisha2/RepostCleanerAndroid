@@ -133,9 +133,30 @@ public final class TikTokApi {
             throw new ApiException("Ответ TikTok неожиданно большой. Остановил обработку.", status, true, false);
         }
         JSONObject json;
-        try { json = new JSONObject(responseBody); }
-        catch (Exception parse) {
-            throw new ApiException("TikTok вернул неожиданный ответ. Проверь вход в аккаунт.", status, true, false);
+        String normalizedBody = responseBody == null ? "" : responseBody.replaceFirst("^\\uFEFF", "").trim();
+        // Some edge/API gateways prepend the standard anti-XSSI guard before JSON.
+        if (normalizedBody.startsWith(")]}',")) {
+            int newline = normalizedBody.indexOf('\\n');
+            if (newline >= 0) normalizedBody = normalizedBody.substring(newline + 1).trim();
+        }
+        try {
+            json = new JSONObject(normalizedBody);
+        } catch (Exception parse) {
+            String contentType = envelope.optString("contentType", "не указан");
+            String diagnosis;
+            if (normalizedBody.isEmpty()) {
+                diagnosis = "пустое тело ответа";
+            } else if (normalizedBody.regionMatches(true, 0, "<!doctype html", 0, 14) ||
+                    normalizedBody.regionMatches(true, 0, "<html", 0, 5) ||
+                    contentType.toLowerCase().contains("text/html")) {
+                diagnosis = "вместо JSON пришла HTML-страница (возможна проверка безопасности, редирект или страница входа)";
+            } else {
+                diagnosis = "тело ответа не является JSON (Content-Type: " + contentType + ")";
+            }
+            throw new ApiException("TikTok вернул неожиданный формат ответа: HTTP " + status +
+                    ", " + diagnosis + ". Сканирование остановлено без удаления. " +
+                    "Открой свой профиль TikTok во встроенной вкладке Repost Cleaner и повтори сканирование позже.",
+                    status, true, false);
         }
 
         if ("POST".equals(method) && !json.has("status_code") && !json.has("statusCode")) {
