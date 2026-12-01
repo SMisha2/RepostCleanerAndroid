@@ -349,6 +349,7 @@ public final class WebViewRequestBridge {
         });
         if (!posted) {
             PENDING.remove(id);
+            endNetworkTrace(traceStartedAt);
             throw new IOException("Could not dispatch request to TikTok page.");
         }
 
