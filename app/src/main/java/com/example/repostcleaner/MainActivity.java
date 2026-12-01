@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(11), 0, 0, 0);
         brand.addView(text("Repost Cleaner", 18, WHITE, true));
-        brand.addView(text("Очистка репостов TikTok · 0.5.3", 11, MUTED, false));
+        brand.addView(text("Очистка репостов TikTok · 0.5.4", 11, MUTED, false));
         hero.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
 
         Button helpTop = button("?", 0xff293448, WHITE);
@@ -393,7 +393,7 @@ public class MainActivity extends Activity {
 
     private void showDiagnosticsDialog() {
         String mode = store.get("mode", "idle");
-        String report = "Repost Cleaner 0.5.3\n" +
+        String report = "Repost Cleaner 0.5.4\n" +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
