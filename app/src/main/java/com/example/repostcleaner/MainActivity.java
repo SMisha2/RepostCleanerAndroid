@@ -417,7 +417,7 @@ public class MainActivity extends Activity {
             traceReport = "Последний наблюдавшийся запрос TikTok: не найден\n" +
                     "Причина: " + trace.optString("reason", "нет данных") + "\n";
         }
-        String report = "Repost Cleaner 0.5.4\n" + traceReport +
+        String report = "Repost Cleaner 0.5.5\n" + traceReport +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
@@ -430,7 +430,7 @@ public class MainActivity extends Activity {
                 "Сообщение: " + store.get("message", "");
         new AlertDialog.Builder(this)
                 .setTitle("Диагностика")
-                .setMessage("Отчёт не содержит значения cookies, токенов или подписей. Он включает имена query-параметров и HTTP-заголовков, состояние, счётчики и последнее сообщение. Скопировать его в буфер обмена?")
+                .setMessage("Сначала открой в TikTok собственную вкладку «Репосты», дождись загрузки и затем снова открой Диагностику. Отчёт покажет последний запрос сайта. Он не содержит значений cookies, токенов или подписей — только имена параметров и заголовков. Скопировать?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Скопировать", (dialog, which) -> {
                     ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
