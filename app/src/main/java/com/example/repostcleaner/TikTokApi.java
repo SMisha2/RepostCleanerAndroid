@@ -114,23 +114,9 @@ public final class TikTokApi {
                 status, true, false);
         if (status < 0) throw new ApiException("Не удалось получить HTTP-статус ответа TikTok.", status, false, true);
 
-        JSONObject requestSigning = envelope.optJSONObject("signed");
-        // Listing reposts is a read-only GET. Do not block diagnostics solely because
-        // TikTok did not append its private signing parameters; inspect the actual JSON
-        // response and require a valid list schema below. Destructive POST remains gated.
-        if ("POST".equals(method) && (requestSigning == null ||
-                !requestSigning.optBoolean("xGnarly", false) ||
-                !requestSigning.optBoolean("xDynosaur", false) ||
-                !requestSigning.optBoolean("msToken", false))) {
-            String state = requestSigning == null ? "SDK-подпись не обнаружена" :
-                    "msToken=" + requestSigning.optBoolean("msToken", false) +
-                    ", X-Gnarly=" + requestSigning.optBoolean("xGnarly", false) +
-                    ", X-Dynosaur=" + requestSigning.optBoolean("xDynosaur", false) +
-                    ", X-Bogus=" + requestSigning.optBoolean("xBogus", false);
-            throw new ApiException("TikTok не сформировал полную браузерную подпись для запроса снятия (" +
-                    state + "). Удаление остановлено без отправки.",
-                    status, true, false);
-        }
+        // Do not infer request validity from private signature query parameters.
+        // The authenticated WebView executes the request and TikTok's HTTP/body
+        // response plus the final full-list verification determine the outcome.
         String responseBody = envelope.optString("body", "");
         if (responseBody.length() > 2 * 1024 * 1024) {
             throw new ApiException("Ответ TikTok неожиданно большой. Остановил обработку.", status, true, false);
@@ -206,10 +192,13 @@ public final class TikTokApi {
             throw new ApiException("Некорректные параметры страницы репостов. Сканирование остановлено.", -1, true, false);
         }
 
+        // Keep the request aligned with TikTok's current first-party web parameters.
+        // Synthesizing desktop/device flags for an Android WebView can produce HTTP 200
+        // responses without the itemList payload.
         String query = "aid=1988&count=" + count +
-                "&coverFormat=0&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
-                "&from_page=user&needPinnedItemIds=true&post_item_list_request_type=0" +
-                "&user_is_login=true&secUid=" + URLEncoder.encode(secUid, "UTF-8");
+                "&coverFormat=2&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
+                "&needPinnedItemIds=true&post_item_list_request_type=0" +
+                "&secUid=" + URLEncoder.encode(secUid, "UTF-8");
         JSONObject response = request("https://www.tiktok.com/api/repost/item_list/?" + query,
                 "GET");
 
@@ -234,10 +223,14 @@ public final class TikTokApi {
             int code = response.optInt("status_code", response.optInt("statusCode", 0));
             String detail = response.optString("status_msg",
                     response.optString("statusMsg", response.optString("message", "")));
+            String responseShape = "status_code=" + code +
+                    ", hasMore=" + response.opt("hasMore") +
+                    ", cursor=" + response.opt("cursor");
             throw new ApiException(
-                    "TikTok вернул другой формат списка (HTTP 200, код " + code + "). " +
+                    "TikTok вернул HTTP 200, но не прислал массив репостов (itemList/aweme_list). " +
+                    responseShape + ". " +
                     (detail.isEmpty() ? "Поля ответа: " + keys : detail) +
-                    ". Ничего не удалено: полноту списка подтвердить нельзя.",
+                    ". Это не считается пустым списком: сканирование остановлено, удаление запрещено.",
                     200, true, false);
         }
 

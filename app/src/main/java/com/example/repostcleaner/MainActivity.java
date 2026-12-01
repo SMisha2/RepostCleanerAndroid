@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     private String detectedSecUid = "";
     private boolean detecting = false;
     private boolean activityVisible = false;
+    private boolean activityDestroyed = false;
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -78,6 +79,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        activityDestroyed = false;
         store = new TaskStore(getApplicationContext());
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
@@ -147,7 +149,7 @@ public class MainActivity extends Activity {
         accountLp.topMargin = dp(7);
         accountCard.addView(accountState, accountLp);
 
-        TextView accountHint = text("Сессия хранится локально в WebView на этом телефоне. Пароль приложение не сохраняет.", 11, MUTED, false);
+        TextView accountHint = text("Сессия TikTok хранится локально на телефоне. Google-вход открывается во внешнем браузере и не переносит его cookies в эту вкладку; для надёжного входа используй телефон или email.", 11, MUTED, false);
         accountHint.setLineSpacing(dp(2), 1f);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
         hintLp.topMargin = dp(5);
@@ -378,6 +380,7 @@ public class MainActivity extends Activity {
                 "3. Запусти сканирование. Дождись статуса «Скан завершён» и проверь число найденных репостов.\n\n" +
                 "4. Только после проверки нажми «Начать очистку». Приложение покажет подтверждение с количеством действий.\n\n" +
                 "5. Очистку можно свернуть, поставить на паузу или остановить. Очередь и история просмотренных страниц сохраняются локально.\n\n" +
+                "Google не разрешает OAuth-вход из встроенного Android WebView. Такой вход открывается во внешнем браузере, но его cookies не переносятся в приложение. Для подключения используй телефон, email или имя пользователя/пароль, если эти способы доступны в TikTok.\n\n" +
                 "Если TikTok просит проверку безопасности или ограничивает вход, останови работу и подожди. Не повторяй вход много раз подряд.\n\n" +
                 "Если формат ответа TikTok изменился, приложение остановится и сохранит очередь. Не запускай повторное удаление, пока список не будет заново полностью просканирован.";
         new AlertDialog.Builder(this)
@@ -559,6 +562,11 @@ public class MainActivity extends Activity {
                 }
 
                 if ("https".equals(scheme) || "http".equals(scheme)) {
+                    if (isGoogleIdentityProvider(uri)) {
+                        Toast.makeText(MainActivity.this,
+                                "Google-вход откроется во внешнем браузере. Его сессия не переносится в TikTok-вкладку автоматически; для приложения используй телефон или email.",
+                                Toast.LENGTH_LONG).show();
+                    }
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) {}
                 }
                 return true;
@@ -599,6 +607,13 @@ public class MainActivity extends Activity {
                 (scheme.equals("tiktok") || scheme.equals("aweme") || scheme.startsWith("snssdk"));
     }
 
+    private boolean isGoogleIdentityProvider(Uri uri) {
+        if (uri == null) return false;
+        String host = uri.getHost();
+        return host != null && (host.equalsIgnoreCase("accounts.google.com") ||
+                host.toLowerCase(java.util.Locale.ROOT).endsWith(".accounts.google.com"));
+    }
+
     private boolean isTikTok(String raw) {
         try {
             String host = Uri.parse(raw).getHost();
@@ -612,6 +627,7 @@ public class MainActivity extends Activity {
         String script = "(function(){try{var d=window.__$UNIVERSAL_DATA$__;var s=d&&d.__DEFAULT_SCOPE__&&d.__DEFAULT_SCOPE__['webapp.app-context'];var u=s&&s.user;var m=location.pathname.match(/^\\/@([^/]+)/);return JSON.stringify({secUid:u&&u.secUid||'',account:u&&u.uniqueId||'',profile:m?decodeURIComponent(m[1]):''});}catch(e){return '{}';}})()";
         web.evaluateJavascript(script, value -> {
             detecting = false;
+            if (activityDestroyed || store == null) return;
             org.json.JSONObject context = parseContext(value);
             String secUid = context.optString("secUid", "");
             String account = context.optString("account", "");
@@ -656,7 +672,9 @@ public class MainActivity extends Activity {
 
     private boolean sessionAvailable() {
         String cookie = CookieManager.getInstance().getCookie("https://www.tiktok.com/");
-        return cookie != null && (cookie.contains("sessionid=") || cookie.contains("sessionid_ss="));
+        return cookie != null && java.util.regex.Pattern
+                .compile("(^|;\\s*)(sessionid|sessionid_ss)=")
+                .matcher(cookie).find();
     }
 
     private void startScan() {
@@ -670,6 +688,7 @@ public class MainActivity extends Activity {
         }
         String script = "(function(){try{var d=window.__$UNIVERSAL_DATA$__;var s=d&&d.__DEFAULT_SCOPE__&&d.__DEFAULT_SCOPE__['webapp.app-context'];var u=s&&s.user;var m=location.pathname.match(/^\\/@([^/]+)/);return JSON.stringify({secUid:u&&u.secUid||'',account:u&&u.uniqueId||'',profile:m?decodeURIComponent(m[1]):''});}catch(e){return '{}';}})()";
         web.evaluateJavascript(script, value -> {
+            if (activityDestroyed || store == null) return;
             org.json.JSONObject context = parseContext(value);
             String secUid = context.optString("secUid", "");
             String account = context.optString("account", "");
@@ -720,6 +739,7 @@ public class MainActivity extends Activity {
 
         String script = "(function(){try{var d=window.__$UNIVERSAL_DATA$__;var s=d&&d.__DEFAULT_SCOPE__&&d.__DEFAULT_SCOPE__['webapp.app-context'];var u=s&&s.user;var m=location.pathname.match(/^\\/@([^/]+)/);return JSON.stringify({secUid:u&&u.secUid||'',account:u&&u.uniqueId||'',profile:m?decodeURIComponent(m[1]):''});}catch(e){return '{}';}})()";
         web.evaluateJavascript(script, value -> {
+            if (activityDestroyed || store == null) return;
             org.json.JSONObject context = parseContext(value);
             String secUid = context.optString("secUid", "");
             String account = context.optString("account", "");
@@ -774,7 +794,9 @@ public class MainActivity extends Activity {
         Intent intent = new Intent(this, CleanupService.class).setAction(action);
         if (secUid != null) intent.putExtra(CleanupService.EXTRA_SEC_UID, secUid);
         try {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+            // Only long-running operations enter via startForegroundService().
+            // Pause/stop are short control commands sent to the already-running service.
+            if (Build.VERSION.SDK_INT >= 26 && needsVisibleNotification) startForegroundService(intent);
             else startService(intent);
         } catch (Exception e) {
             Toast.makeText(this, "Не удалось запустить фоновую задачу: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -907,6 +929,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        activityDestroyed = true;
         handler.removeCallbacks(ticker);
         if (web != null) {
             CookieManager.getInstance().flush();
