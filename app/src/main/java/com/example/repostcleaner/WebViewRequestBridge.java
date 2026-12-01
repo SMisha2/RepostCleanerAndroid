@@ -91,8 +91,8 @@ public final class WebViewRequestBridge {
                 "try{" +
                 "var u=new URL(" + JSONObject.quote(url) + ",window.location.href);" +
                 "if(u.pathname.indexOf('/api/repost/item_list/')!==-1||u.pathname.indexOf('/tiktok/v1/upvote/delete')!==-1){" +
-                // Do not manufacture desktop/device/signature parameters in an Android WebView.
-                // Keep the URL minimal so TikTok's own page request pipeline can handle it.
+                // Never synthesize desktop identity or cryptographic signatures.
+                // TikTok's native page runtime remains responsible for signing requests.
                 "var appData=window.__$UNIVERSAL_DATA$__||{};var scope=appData.__DEFAULT_SCOPE__||{};var appContext=scope['webapp.app-context']||{};" +
                 "var pageUser=appContext.user||{};" +
                 "if(!pageUser.secUid||pageUser.secUid!==expectedSecUid){throw new Error('The active TikTok account does not match the scanned account.');}" +
