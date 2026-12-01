@@ -535,9 +535,16 @@ public class MainActivity extends Activity {
                 // Keep normal TikTok web navigation inside the authenticated WebView.
                 if (("https".equals(scheme) || "http".equals(scheme)) && isTikTok(uri.toString())) return false;
 
+                // Some TikTok web login pages use Android intent:// links rather than a
+                // plain custom scheme. Parse these separately and allow only TikTok targets.
+                if ("intent".equals(scheme)) {
+                    dispatchTikTokIntentUrl(uri.toString());
+                    return true;
+                }
+
                 // TikTok's native hand-off uses app-specific deep-link schemes (for example
-                // snssdk*). WebView does not launch these automatically; explicitly dispatch
-                // only the known TikTok schemes and never arbitrary intent/javascript URLs.
+                // snssdk*). WebView does not launch these automatically; dispatch only known
+                // TikTok schemes and never arbitrary intent/javascript URLs.
                 if (isTikTokAppScheme(scheme)) {
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW, uri);
@@ -557,6 +564,34 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+    }
+
+    private void dispatchTikTokIntentUrl(String rawUrl) {
+        try {
+            Intent intent = Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME);
+            String targetPackage = intent.getPackage();
+            String targetScheme = intent.getData() == null ? "" : intent.getData().getScheme();
+            boolean knownPackage = "com.zhiliaoapp.musically".equals(targetPackage)
+                    || "com.ss.android.ugc.trill".equals(targetPackage);
+            boolean knownScheme = isTikTokAppScheme(targetScheme);
+
+            // Never launch arbitrary packages/components supplied by a web page.
+            if (!knownPackage && !knownScheme) {
+                Toast.makeText(this, "Ссылка не распознана как переход в TikTok.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (targetPackage != null && !knownPackage) return;
+
+            intent.setComponent(null);
+            intent.setSelector(null);
+            intent.setAction(Intent.ACTION_VIEW);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this,
+                    "Не удалось открыть TikTok You по ссылке входа. Попробуй открыть TikTok вручную.",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private boolean isTikTokAppScheme(String scheme) {
