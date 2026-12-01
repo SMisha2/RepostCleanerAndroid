@@ -59,6 +59,14 @@
 
 Foreground service повышает надёжность, но не может отменить принудительную остановку приложения пользователем, ограничения HyperOS, выключение телефона или отсутствие сети. Для запросов к TikTok требуется живой браузерный контекст WebView; если Android выгрузит процесс или уничтожит страницу, текущая операция остановится, а неоднозначный POST не будет отправлен повторно без сверки. Прогресс хранится на устройстве, поэтому после открытия приложения можно продолжить.
 
+## Обновление 0.5.9
+
+- Для release APK используется постоянный ключ подписи из GitHub Actions secrets, а не временный debug-ключ runner.
+- Debug-ключ применяется только в проверочных сборках Pull Request; такие APK не публикуются как Latest release.
+- Для CI нужно один раз добавить repository secrets `REPOST_CLEANER_KEYSTORE_BASE64` и `REPOST_CLEANER_KEYSTORE_PASSWORD`. Файл keystore нельзя коммитить в публичный репозиторий.
+- Первая установка переходной версии 0.5.9 потребует удалить ранее установленную сборку с временной подписью; после этого постоянный ключ обеспечит совместимые обновления следующих версий.
+- Версия приложения: 0.5.9 (versionCode 23).
+
 ## Обновление 0.5.8
 
 - Запросы самой страницы TikTok и API-запросы сканера хранятся отдельно и больше не затирают друг друга.
@@ -139,6 +147,8 @@ TikTok не предоставляет публичный поддерживае
 
 GitHub Actions автоматически:
 - собирает debug и minified release APK при push в `main`;
+- подписывает опубликованный release APK постоянным JKS-ключом, хранящимся только в GitHub Actions secrets (repository secrets `REPOST_CLEANER_KEYSTORE_BASE64` и `REPOST_CLEANER_KEYSTORE_PASSWORD`);
+- использует временную debug-подпись только для Pull Request validation builds, которые не публикуются;
 - проверяет, что release APK меньше 5 MiB (5 242 880 байт);
 - публикует свежий `RepostCleaner-latest.apk` в [Releases → Latest](https://github.com/SMisha2/RepostCleanerAndroid/releases/latest);
 - сохраняет workflow artifacts на 30 дней;
