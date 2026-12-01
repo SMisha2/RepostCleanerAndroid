@@ -40,6 +40,24 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Configure persistent release signing key
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.REPOST_CLEANER_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.REPOST_CLEANER_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add REPOST_CLEANER_KEYSTORE_BASE64 and REPOST_CLEANER_KEYSTORE_PASSWORD repository secrets before publishing a release."
+            exit 1
+          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/repost-cleaner-signing.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          printf 'REPOST_CLEANER_KEYSTORE_PATH=%s\\n' "$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          printf 'REPOST_CLEANER_KEYSTORE_PASSWORD=%s\\n' "$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Build debug and minified release APKs
         run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
 
