@@ -184,6 +184,16 @@ public final class TikTokApi {
                     lower.contains("провер") || lower.contains("част");
             throw new ApiException("TikTok: " + message + " (код " + code + ").", status, safety, false);
         }
+        JSONObject diagnostic = new JSONObject();
+        JSONObject requestParams = envelope.optJSONObject("requestParams");
+        JSONObject signing = envelope.optJSONObject("signed");
+        JSONObject responseHeaders = envelope.optJSONObject("headers");
+        if (requestParams != null) diagnostic.put("requestParams", requestParams);
+        if (signing != null) diagnostic.put("signed", signing);
+        if (responseHeaders != null) diagnostic.put("headers", responseHeaders);
+        diagnostic.put("bodyLength", envelope.optInt("bodyLength", responseBody.length()));
+        diagnostic.put("contentType", envelope.optString("contentType", "не указан"));
+        json.put("__repostCleanerDiagnostics", diagnostic);
         return json;
     }
 
@@ -195,10 +205,15 @@ public final class TikTokApi {
         // Keep the request aligned with TikTok's current first-party web parameters.
         // Synthesizing desktop/device flags for an Android WebView can produce HTTP 200
         // responses without the itemList payload.
+        // Match the request context used by TikTok's own repost page. These are
+        // ordinary endpoint parameters; signature fields (msToken/X-Gnarly/etc.)
+        // are deliberately left to the authenticated page's native request layer.
         String query = "aid=1988&count=" + count +
-                "&coverFormat=2&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
+                "&coverFormat=0&cursor=" + URLEncoder.encode(cursor, "UTF-8") +
+                "&data_collection_enabled=true&from_page=user" +
                 "&needPinnedItemIds=true&post_item_list_request_type=0" +
-                "&secUid=" + URLEncoder.encode(secUid, "UTF-8");
+                "&user_is_login=true&secUid=" + URLEncoder.encode(secUid, "UTF-8") +
+                "&WebIdLastTime=" + System.currentTimeMillis();
         JSONObject response = request("https://www.tiktok.com/api/repost/item_list/?" + query,
                 "GET");
 
@@ -223,12 +238,37 @@ public final class TikTokApi {
             int code = response.optInt("status_code", response.optInt("statusCode", 0));
             String detail = response.optString("status_msg",
                     response.optString("statusMsg", response.optString("message", "")));
+            JSONObject diagnostic = response.optJSONObject("__repostCleanerDiagnostics");
+            JSONObject requestParams = diagnostic == null ? null : diagnostic.optJSONObject("requestParams");
+            JSONObject signed = diagnostic == null ? null : diagnostic.optJSONObject("signed");
+            JSONObject headers = diagnostic == null ? null : diagnostic.optJSONObject("headers");
+            String requestShape = requestParams == null ? "параметры запроса не зарегистрированы" :
+                    "secUid=" + requestParams.optBoolean("secUid") +
+                    ", cursor=" + requestParams.optBoolean("cursor") +
+                    ", aid=" + requestParams.optBoolean("aid") +
+                    ", msToken=" + requestParams.optBoolean("msToken") +
+                    ", odinId=" + requestParams.optBoolean("odinId") +
+                    ", from_page=" + requestParams.optBoolean("fromPage") +
+                    ", user_is_login=" + requestParams.optBoolean("userIsLogin") +
+                    ", data_collection_enabled=" + requestParams.optBoolean("dataCollectionEnabled") +
+                    ", WebIdLastTime=" + requestParams.optBoolean("webIdLastTime");
+            String signingShape = signed == null ? "подпись не зарегистрирована" :
+                    "msToken=" + signed.optBoolean("msToken") +
+                    ", X-Bogus=" + signed.optBoolean("xBogus") +
+                    ", X-Dynosaur=" + signed.optBoolean("xDynosaur") +
+                    ", X-Gnarly=" + signed.optBoolean("xGnarly") +
+                    ", SDK=" + (signed.optBoolean("sdkWebmssdk") ? "WebMSSDK" :
+                            signed.optBoolean("sdkAcrawler") ? "acrawler" : "не обнаружен");
             String responseShape = "status_code=" + code +
                     ", hasMore=" + response.opt("hasMore") +
-                    ", cursor=" + response.opt("cursor");
+                    ", cursor=" + response.opt("cursor") +
+                    ", bodyLength=" + (diagnostic == null ? 0 : diagnostic.optInt("bodyLength", 0)) +
+                    ", Content-Type=" + (diagnostic == null ? "не указан" : diagnostic.optString("contentType", "не указан"));
+            String logId = headers == null ? "" : headers.optString("x-tt-logid", "");
             throw new ApiException(
                     "TikTok вернул HTTP 200, но не прислал массив репостов (itemList/aweme_list). " +
-                    responseShape + ". " +
+                    responseShape + ". Запрос: " + requestShape + ". Подпись: " + signingShape +
+                    (logId.isEmpty() ? "" : ". TikTok log ID: " + logId) + ". " +
                     (detail.isEmpty() ? "Поля ответа: " + keys : detail) +
                     ". Это не считается пустым списком: сканирование остановлено, удаление запрещено.",
                     200, true, false);

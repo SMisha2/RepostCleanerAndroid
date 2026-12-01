@@ -91,11 +91,13 @@ public final class WebViewRequestBridge {
                 "try{" +
                 "var u=new URL(" + JSONObject.quote(url) + ",window.location.href);" +
                 "if(u.pathname.indexOf('/api/repost/item_list/')!==-1||u.pathname.indexOf('/tiktok/v1/upvote/delete')!==-1){" +
-                // Do not manufacture desktop/device/signature parameters in an Android WebView.
-                // Keep the URL minimal so TikTok's own page request pipeline can handle it.
+                // Never synthesize desktop identity or cryptographic signatures.
+                // TikTok's native page runtime remains responsible for signing requests.
                 "var appData=window.__$UNIVERSAL_DATA$__||{};var scope=appData.__DEFAULT_SCOPE__||{};var appContext=scope['webapp.app-context']||{};" +
                 "var pageUser=appContext.user||{};" +
                 "if(!pageUser.secUid||pageUser.secUid!==expectedSecUid){throw new Error('The active TikTok account does not match the scanned account.');}" +
+                "var cookies={};(document.cookie||'').split(';').forEach(function(part){var p=part.trim();var n=p.indexOf('=');if(n>0)cookies[p.slice(0,n)]=p.slice(n+1);});" +
+                "if(cookies.odin_tt&&!u.searchParams.has('odinId'))u.searchParams.set('odinId',cookies.odin_tt);" +
                 "}" +
                 "var opts=" + requestOptions + ";" +
                 "window.fetch(u.toString(),opts).then(async function(r){" +
@@ -103,7 +105,7 @@ public final class WebViewRequestBridge {
                 "var signed={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
                 "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
                 "sdkWebmssdk:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler)};" +
-                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),msToken:!!u.searchParams.get('msToken'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},signed:signed});" +
+                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),count:!!u.searchParams.get('count'),msToken:!!u.searchParams.get('msToken'),odinId:!!u.searchParams.get('odinId'),fromPage:!!u.searchParams.get('from_page'),userIsLogin:!!u.searchParams.get('user_is_login'),dataCollectionEnabled:!!u.searchParams.get('data_collection_enabled'),webIdLastTime:!!u.searchParams.get('WebIdLastTime'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},signed:signed});" +
                 "}).catch(function(e){done({error:String(e)});});" +
                 "}catch(e){done({error:String(e)});}})();";
 
