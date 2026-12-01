@@ -239,7 +239,8 @@ public final class TikTokApi {
                     ", odinId=" + requestParams.optBoolean("odinId") +
                     ", from_page=" + requestParams.optBoolean("fromPage") +
                     ", user_is_login=" + requestParams.optBoolean("userIsLogin") +
-                    ", data_collection_enabled=" + requestParams.optBoolean("dataCollectionEnabled");
+                    ", data_collection_enabled=" + requestParams.optBoolean("dataCollectionEnabled") +
+                    ", WebIdLastTime=" + requestParams.optBoolean("webIdLastTime");
             String signingShape = signed == null ? "подпись не зарегистрирована" :
                     "msToken=" + signed.optBoolean("msToken") +
                     ", X-Bogus=" + signed.optBoolean("xBogus") +
