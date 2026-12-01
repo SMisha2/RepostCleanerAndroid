@@ -159,8 +159,27 @@ public final class TikTokApi {
             } else {
                 diagnosis = "тело ответа не является JSON (Content-Type: " + contentType + ")";
             }
+            String extra = "";
+            if (normalizedBody.isEmpty()) {
+                JSONObject headers = envelope.optJSONObject("headers");
+                JSONObject params = envelope.optJSONObject("requestParams");
+                extra = " Диагностика: Content-Type=" + envelope.optString("contentType", "не указан") +
+                        ", Content-Length=" + (headers == null ? "не указан" : headers.optString("content-length", "не указан")) +
+                        ", длина тела=" + envelope.optInt("bodyLength", 0) +
+                        ", redirect=" + envelope.optBoolean("redirected", false) +
+                        ", responseType=" + envelope.optString("responseType", "не указан") +
+                        ", параметры запроса: cursor=" + (params != null && params.optBoolean("cursor")) +
+                        ", secUid=" + (params != null && params.optBoolean("secUid")) +
+                        ", aid=" + (params != null && params.optBoolean("aid")) +
+                        ", msToken=" + (params != null && params.optBoolean("msToken")) +
+                        ", verifyFp=" + (params != null && params.optBoolean("verifyFp")) +
+                        ", device_id=" + (params != null && params.optBoolean("deviceId"));
+                if (headers != null && headers.has("x-tt-logid")) {
+                    extra += ", TikTok log ID=" + headers.optString("x-tt-logid");
+                }
+            }
             throw new ApiException("TikTok вернул неожиданный формат ответа: HTTP " + status +
-                    ", " + diagnosis + ". Сканирование остановлено без удаления. " +
+                    ", " + diagnosis + "." + extra + " Сканирование остановлено без удаления. " +
                     "Открой свой профиль TikTok во встроенной вкладке Repost Cleaner и повтори сканирование позже.",
                     status, true, false);
         }
