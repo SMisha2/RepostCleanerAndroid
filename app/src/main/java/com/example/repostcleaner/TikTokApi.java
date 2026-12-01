@@ -361,12 +361,55 @@ public final class TikTokApi {
                         (queryFlags != null && queryFlags.optBoolean("xBogus")) + "/" +
                         (queryFlags != null && queryFlags.optBoolean("xDynosaur")) + "/" +
                         (queryFlags != null && queryFlags.optBoolean("xGnarly")) +
+                        ", X-Bogus quality=" + (queryFlags == null ? "unknown" :
+                                queryFlags.optString("xBogusStatus", "unknown")) +
+                        ", signature lengths B/D/G=" +
+                        (queryFlags == null ? 0 : queryFlags.optInt("xBogusLength", 0)) + "/" +
+                        (queryFlags == null ? 0 : queryFlags.optInt("xDynosaurLength", 0)) + "/" +
+                        (queryFlags == null ? 0 : queryFlags.optInt("xGnarlyLength", 0)) +
+                        ", context odinId/device_id/verifyFp/browser_platform/region=" +
+                        (queryFlags != null && queryFlags.optBoolean("odinId")) + "/" +
+                        (queryFlags != null && queryFlags.optBoolean("deviceId")) + "/" +
+                        (queryFlags != null && queryFlags.optBoolean("verifyFp")) + "/" +
+                        (queryFlags != null && queryFlags.optBoolean("browserPlatform")) + "/" +
+                        (queryFlags != null && queryFlags.optBoolean("region")) +
                         ", headerSignatures(X-Bogus/Dynosaur/Gnarly)=" +
                         (headerFlags != null && headerFlags.optBoolean("xBogus")) + "/" +
                         (headerFlags != null && headerFlags.optBoolean("xDynosaur")) + "/" +
                         (headerFlags != null && headerFlags.optBoolean("xGnarly")) +
                         ", redirect=" + networkRequest.optBoolean("isRedirect") +
                         ", frame=" + networkRequest.optBoolean("isMainFrame");
+            }
+            JSONObject previousRequest = networkRequest == null ? null :
+                    networkRequest.optJSONObject("previousRequest");
+            String previousNetworkShape;
+            if (previousRequest == null || !previousRequest.optBoolean("captured")) {
+                previousNetworkShape = "предыдущий наблюдавшийся запрос: не найден (" +
+                        (previousRequest == null ? "нет данных" :
+                                previousRequest.optString("reason", "причина не указана")) + ")";
+            } else {
+                JSONObject previousFlags = previousRequest.optJSONObject("queryFlags");
+                previousNetworkShape = "предыдущий запрос перед текущим вызовом=" +
+                        previousRequest.optString("method", "?") + " " +
+                        previousRequest.optString("host", "?") +
+                        previousRequest.optString("path", "?") +
+                        ", X-Bogus quality=" + (previousFlags == null ? "unknown" :
+                                previousFlags.optString("xBogusStatus", "unknown")) +
+                        ", signature lengths B/D/G=" +
+                        (previousFlags == null ? 0 : previousFlags.optInt("xBogusLength", 0)) + "/" +
+                        (previousFlags == null ? 0 : previousFlags.optInt("xDynosaurLength", 0)) + "/" +
+                        (previousFlags == null ? 0 : previousFlags.optInt("xGnarlyLength", 0)) +
+                        ", queryKeys=" + previousRequest.optJSONArray("queryKeys") +
+                        ", capturedAt=" + previousRequest.optLong("capturedAtEpochMs", 0L);
+            }
+            String signatureWarning = "";
+            if (networkRequest != null) {
+                JSONObject currentFlags = networkRequest.optJSONObject("queryFlags");
+                if (currentFlags != null &&
+                        "placeholder-1".equals(currentFlags.optString("xBogusStatus"))) {
+                    signatureWarning = " В текущем сетевом запросе X-Bogus распознан как односивольная заглушка 1; " +
+                            "это не подтверждает корректную подпись. Приложение не генерирует и не подменяет подписи TikTok.";
+                }
             }
             String responseShape = "status_code=" + code +
                     ", hasMore=" + response.opt("hasMore") +
@@ -380,6 +423,7 @@ public final class TikTokApi {
                     responseShape + ". Параметры запроса из JS: " + requestShape +
                     ". Попытка fetch: " + attemptShape +
                     ". Фактический запрос WebView: " + networkShape +
+                    ". " + previousNetworkShape + "." + signatureWarning +
                     ". Локальная сессия: " + sessionShape +
                     ". Диагностика SDK/Response.url: " + responseUrlShape +
                     (logId.isEmpty() ? "" : ". TikTok log ID: " + logId) +
