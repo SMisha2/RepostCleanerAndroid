@@ -530,14 +530,38 @@ public class MainActivity extends Activity {
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                String scheme = uri.getScheme() == null ? "" : uri.getScheme();
-                if (("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) && isTikTok(uri.toString())) return false;
-                if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+
+                // Keep normal TikTok web navigation inside the authenticated WebView.
+                if (("https".equals(scheme) || "http".equals(scheme)) && isTikTok(uri.toString())) return false;
+
+                // TikTok's native hand-off uses app-specific deep-link schemes (for example
+                // snssdk*). WebView does not launch these automatically; explicitly dispatch
+                // only the known TikTok schemes and never arbitrary intent/javascript URLs.
+                if (isTikTokAppScheme(scheme)) {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this,
+                                "Не удалось открыть установленный TikTok. Проверь, что TikTok You установлен.",
+                                Toast.LENGTH_LONG).show();
+                    }
+                    return true;
+                }
+
+                if ("https".equals(scheme) || "http".equals(scheme)) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) {}
                 }
                 return true;
             }
         });
+    }
+
+    private boolean isTikTokAppScheme(String scheme) {
+        return scheme != null &&
+                (scheme.equals("tiktok") || scheme.equals("aweme") || scheme.startsWith("snssdk"));
     }
 
     private boolean isTikTok(String raw) {
