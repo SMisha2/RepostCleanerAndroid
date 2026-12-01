@@ -97,15 +97,25 @@ public final class WebViewRequestBridge {
                 "var pageUser=appContext.user||{};" +
                 "if(!pageUser.secUid||pageUser.secUid!==expectedSecUid){throw new Error('The active TikTok account does not match the scanned account.');}" +
                 "var cookies={};(document.cookie||'').split(';').forEach(function(part){var p=part.trim();var n=p.indexOf('=');if(n>0)cookies[p.slice(0,n)]=p.slice(n+1);});" +
+                // TikTok's webmssdk uses the page's own localStorage xmst as msToken.
+                // Reuse only this same-origin session value; never synthesize signatures.
+                "var localToken='';try{localToken=localStorage.getItem('xmst')||'';}catch(e){}" +
+                "var cookieToken=cookies.msToken||'';var msToken=localToken||cookieToken;" +
+                "if(msToken&&!u.searchParams.has('msToken'))u.searchParams.set('msToken',msToken);" +
                 "if(cookies.odin_tt&&!u.searchParams.has('odinId'))u.searchParams.set('odinId',cookies.odin_tt);" +
                 "}" +
                 "var opts=" + requestOptions + ";" +
                 "window.fetch(u.toString(),opts).then(async function(r){" +
                 "var finalUrl=r.url||u.toString();var q=new URL(finalUrl,window.location.href).searchParams;" +
+                "var sdkStorage=false,sdkScript=false,sdkResource=false,fetchSource='';" +
+                "try{sdkStorage=!!localStorage.getItem('SLARDARwebmssdk');}catch(e){}" +
+                "try{for(var si=0;si<document.scripts.length;si++){if(/mssdk|webmssdk|slardar/i.test(document.scripts[si].src||'')){sdkScript=true;break;}}}catch(e){}" +
+                "try{sdkResource=performance.getEntriesByType('resource').some(function(x){return /mssdk|webmssdk|slardar/i.test(x.name||'');});}catch(e){}" +
+                "try{fetchSource=Function.prototype.toString.call(window.fetch);}catch(e){}" +
                 "var signed={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
                 "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
-                "sdkWebmssdk:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler)};" +
-                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),count:!!u.searchParams.get('count'),msToken:!!u.searchParams.get('msToken'),odinId:!!u.searchParams.get('odinId'),fromPage:!!u.searchParams.get('from_page'),userIsLogin:!!u.searchParams.get('user_is_login'),dataCollectionEnabled:!!u.searchParams.get('data_collection_enabled'),webIdLastTime:!!u.searchParams.get('WebIdLastTime'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},signed:signed});" +
+                "sdkWebmssdkGlobal:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler),sdkWebmssdkStorage:sdkStorage,sdkWebmssdkScript:sdkScript,sdkWebmssdkResource:sdkResource,fetchNative:/\\[native code\\]/.test(fetchSource)};" +
+                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),count:!!u.searchParams.get('count'),msToken:!!u.searchParams.get('msToken'),odinId:!!u.searchParams.get('odinId'),fromPage:!!u.searchParams.get('from_page'),userIsLogin:!!u.searchParams.get('user_is_login'),dataCollectionEnabled:!!u.searchParams.get('data_collection_enabled'),webIdLastTime:!!u.searchParams.get('WebIdLastTime'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},localSession:{xmstAvailable:!!localToken,xmstLength:localToken.length,cookieMsTokenAvailable:!!cookieToken,ttwidAvailable:!!cookies.ttwid,odinIdAvailable:!!cookies.odin_tt},signed:signed});" +
                 "}).catch(function(e){done({error:String(e)});});" +
                 "}catch(e){done({error:String(e)});}})();";
 
