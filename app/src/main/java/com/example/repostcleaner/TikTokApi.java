@@ -187,9 +187,11 @@ public final class TikTokApi {
         JSONObject diagnostic = new JSONObject();
         JSONObject requestParams = envelope.optJSONObject("requestParams");
         JSONObject signing = envelope.optJSONObject("signed");
+        JSONObject localSession = envelope.optJSONObject("localSession");
         JSONObject responseHeaders = envelope.optJSONObject("headers");
         if (requestParams != null) diagnostic.put("requestParams", requestParams);
         if (signing != null) diagnostic.put("signed", signing);
+        if (localSession != null) diagnostic.put("localSession", localSession);
         if (responseHeaders != null) diagnostic.put("headers", responseHeaders);
         diagnostic.put("bodyLength", envelope.optInt("bodyLength", responseBody.length()));
         diagnostic.put("contentType", envelope.optString("contentType", "не указан"));
@@ -241,6 +243,7 @@ public final class TikTokApi {
             JSONObject diagnostic = response.optJSONObject("__repostCleanerDiagnostics");
             JSONObject requestParams = diagnostic == null ? null : diagnostic.optJSONObject("requestParams");
             JSONObject signed = diagnostic == null ? null : diagnostic.optJSONObject("signed");
+            JSONObject localSession = diagnostic == null ? null : diagnostic.optJSONObject("localSession");
             JSONObject headers = diagnostic == null ? null : diagnostic.optJSONObject("headers");
             String requestShape = requestParams == null ? "параметры запроса не зарегистрированы" :
                     "secUid=" + requestParams.optBoolean("secUid") +
@@ -252,13 +255,22 @@ public final class TikTokApi {
                     ", user_is_login=" + requestParams.optBoolean("userIsLogin") +
                     ", data_collection_enabled=" + requestParams.optBoolean("dataCollectionEnabled") +
                     ", WebIdLastTime=" + requestParams.optBoolean("webIdLastTime");
+            String sessionShape = localSession == null ? "данные локальной сессии не зарегистрированы" :
+                    "xmst=" + localSession.optBoolean("xmstAvailable") +
+                    " (длина " + localSession.optInt("xmstLength", 0) + ")" +
+                    ", cookie msToken=" + localSession.optBoolean("cookieMsTokenAvailable") +
+                    ", ttwid=" + localSession.optBoolean("ttwidAvailable") +
+                    ", odin_tt=" + localSession.optBoolean("odinIdAvailable");
             String signingShape = signed == null ? "подпись не зарегистрирована" :
                     "msToken=" + signed.optBoolean("msToken") +
                     ", X-Bogus=" + signed.optBoolean("xBogus") +
                     ", X-Dynosaur=" + signed.optBoolean("xDynosaur") +
                     ", X-Gnarly=" + signed.optBoolean("xGnarly") +
-                    ", SDK=" + (signed.optBoolean("sdkWebmssdk") ? "WebMSSDK" :
-                            signed.optBoolean("sdkAcrawler") ? "acrawler" : "не обнаружен");
+                    ", SDK global=" + signed.optBoolean("sdkWebmssdkGlobal") +
+                    ", SDK storage=" + signed.optBoolean("sdkWebmssdkStorage") +
+                    ", SDK script=" + signed.optBoolean("sdkWebmssdkScript") +
+                    ", SDK resource=" + signed.optBoolean("sdkWebmssdkResource") +
+                    ", fetch native=" + signed.optBoolean("fetchNative");
             String responseShape = "status_code=" + code +
                     ", hasMore=" + response.opt("hasMore") +
                     ", cursor=" + response.opt("cursor") +
@@ -267,7 +279,8 @@ public final class TikTokApi {
             String logId = headers == null ? "" : headers.optString("x-tt-logid", "");
             throw new ApiException(
                     "TikTok вернул HTTP 200, но не прислал массив репостов (itemList/aweme_list). " +
-                    responseShape + ". Запрос: " + requestShape + ". Подпись: " + signingShape +
+                    responseShape + ". Запрос: " + requestShape + ". Локальная сессия: " + sessionShape +
+                    ". Подпись: " + signingShape +
                     (logId.isEmpty() ? "" : ". TikTok log ID: " + logId) + ". " +
                     (detail.isEmpty() ? "Поля ответа: " + keys : detail) +
                     ". Это не считается пустым списком: сканирование остановлено, удаление запрещено.",
