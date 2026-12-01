@@ -1,14 +1,22 @@
 package com.example.repostcleaner;
 
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +34,130 @@ public final class WebViewRequestBridge {
     private static final ConcurrentMap<String, CompletableFuture<String>> PENDING =
             new ConcurrentHashMap<>();
     private static volatile WebView webView;
+    private static final Object NETWORK_TRACE_LOCK = new Object();
+    private static volatile JSONObject LAST_NETWORK_REQUEST;
+    private static volatile long NETWORK_TRACE_STARTED_AT;
+
+    /** Starts a one-request diagnostic window; secret values are never copied. */
+    private static long beginNetworkTrace() {
+        synchronized (NETWORK_TRACE_LOCK) {
+            NETWORK_TRACE_STARTED_AT = System.currentTimeMillis();
+            LAST_NETWORK_REQUEST = null;
+            return NETWORK_TRACE_STARTED_AT;
+        }
+    }
+
+    /** Passive observer called by WebViewClient. It never changes or blocks traffic. */
+    public static void observeNetworkRequest(WebResourceRequest request) {
+        if (request == null) return;
+        try {
+            Uri uri = request.getUrl();
+            if (uri == null) return;
+            String host = uri.getHost();
+            if (host == null || !(host.equalsIgnoreCase("tiktok.com") ||
+                    host.toLowerCase(Locale.ROOT).endsWith(".tiktok.com"))) return;
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            if (!path.contains("/api/repost/item_list/") &&
+                    !path.contains("/tiktok/v1/upvote/delete")) return;
+
+            Set<String> queryNames = uri.getQueryParameterNames();
+            List<String> sortedQueryNames = new ArrayList<>(queryNames);
+            Collections.sort(sortedQueryNames, String.CASE_INSENSITIVE_ORDER);
+            org.json.JSONArray queryKeys = new org.json.JSONArray();
+            for (String name : sortedQueryNames) queryKeys.put(name);
+
+            Map<String, String> headers = request.getRequestHeaders();
+            List<String> sortedHeaderNames = new ArrayList<>();
+            if (headers != null) sortedHeaderNames.addAll(headers.keySet());
+            Collections.sort(sortedHeaderNames, String.CASE_INSENSITIVE_ORDER);
+            org.json.JSONArray headerNames = new org.json.JSONArray();
+            for (String name : sortedHeaderNames) headerNames.put(name);
+
+            JSONObject params = new JSONObject();
+            params.put("cursor", containsIgnoreCase(queryNames, "cursor"));
+            params.put("secUid", containsIgnoreCase(queryNames, "secUid"));
+            params.put("aid", containsIgnoreCase(queryNames, "aid"));
+            params.put("msToken", containsIgnoreCase(queryNames, "msToken"));
+            params.put("xBogus", containsIgnoreCase(queryNames, "X-Bogus"));
+            params.put("xDynosaur", containsIgnoreCase(queryNames, "X-Dynosaur"));
+            params.put("xGnarly", containsIgnoreCase(queryNames, "X-Gnarly"));
+            params.put("xGorgon", containsIgnoreCase(queryNames, "X-Gorgon"));
+            params.put("xArgus", containsIgnoreCase(queryNames, "X-Argus"));
+            params.put("xLadon", containsIgnoreCase(queryNames, "X-Ladon"));
+            params.put("verifyFp", containsIgnoreCase(queryNames, "verifyFp"));
+            params.put("deviceId", containsIgnoreCase(queryNames, "device_id"));
+
+            JSONObject headerFlags = new JSONObject();
+            headerFlags.put("cookie", containsIgnoreCase(sortedHeaderNames, "cookie"));
+            headerFlags.put("userAgent", containsIgnoreCase(sortedHeaderNames, "user-agent"));
+            headerFlags.put("referer", containsIgnoreCase(sortedHeaderNames, "referer"));
+            headerFlags.put("origin", containsIgnoreCase(sortedHeaderNames, "origin"));
+            headerFlags.put("contentType", containsIgnoreCase(sortedHeaderNames, "content-type"));
+            headerFlags.put("accept", containsIgnoreCase(sortedHeaderNames, "accept"));
+            headerFlags.put("xBogus", containsIgnoreCase(sortedHeaderNames, "x-bogus"));
+            headerFlags.put("xDynosaur", containsIgnoreCase(sortedHeaderNames, "x-dynosaur"));
+            headerFlags.put("xGnarly", containsIgnoreCase(sortedHeaderNames, "x-gnarly"));
+            headerFlags.put("xGorgon", containsIgnoreCase(sortedHeaderNames, "x-gorgon"));
+            headerFlags.put("xArgus", containsIgnoreCase(sortedHeaderNames, "x-argus"));
+            headerFlags.put("xKhronos", containsIgnoreCase(sortedHeaderNames, "x-khronos"));
+            headerFlags.put("xLadon", containsIgnoreCase(sortedHeaderNames, "x-ladon"));
+            headerFlags.put("xSsStub", containsIgnoreCase(sortedHeaderNames, "x-ss-stub"));
+            headerFlags.put("xTtToken", containsIgnoreCase(sortedHeaderNames, "x-tt-token"));
+            headerFlags.put("xSecSdkCsrfToken", containsIgnoreCase(sortedHeaderNames, "x-secsdk-csrf-token"));
+
+            long capturedAt = System.currentTimeMillis();
+            JSONObject trace = new JSONObject();
+            trace.put("captured", true);
+            trace.put("captureSource", "WebViewClient.shouldInterceptRequest");
+            trace.put("capturedAtEpochMs", capturedAt);
+            trace.put("host", host);
+            trace.put("path", path);
+            trace.put("method", request.getMethod());
+            trace.put("queryKeys", queryKeys);
+            trace.put("headerNames", headerNames);
+            trace.put("queryFlags", params);
+            trace.put("headerFlags", headerFlags);
+            trace.put("queryParamCount", sortedQueryNames.size());
+            trace.put("headerCount", sortedHeaderNames.size());
+            trace.put("isMainFrame", request.isForMainFrame());
+            trace.put("hasGesture", request.hasGesture());
+            trace.put("isRedirect", request.isRedirect());
+
+            synchronized (NETWORK_TRACE_LOCK) {
+                if (capturedAt >= NETWORK_TRACE_STARTED_AT) LAST_NETWORK_REQUEST = trace;
+            }
+        } catch (Exception ignored) {
+            // Diagnostics must never interfere with a TikTok page request.
+        }
+    }
+
+    private static boolean containsIgnoreCase(Iterable<String> values, String expected) {
+        if (values == null || expected == null) return false;
+        for (String value : values) {
+            if (value != null && value.equalsIgnoreCase(expected)) return true;
+        }
+        return false;
+    }
+
+    private static JSONObject networkTraceSince(long startedAt) {
+        synchronized (NETWORK_TRACE_LOCK) {
+            JSONObject trace = LAST_NETWORK_REQUEST;
+            if (trace == null || trace.optLong("capturedAtEpochMs", 0L) < startedAt) {
+                JSONObject missing = new JSONObject();
+                try {
+                    missing.put("captured", false);
+                    missing.put("captureSource", "WebViewClient.shouldInterceptRequest");
+                    missing.put("reason", "No matching TikTok repost request was observed by WebViewClient");
+                } catch (JSONException ignored) { }
+                return missing;
+            }
+            try {
+                return new JSONObject(trace.toString());
+            } catch (JSONException ignored) {
+                return new JSONObject();
+            }
+        }
+    }
 
     private WebViewRequestBridge() {}
 
@@ -73,6 +205,7 @@ public final class WebViewRequestBridge {
         String id = UUID.randomUUID().toString();
         CompletableFuture<String> future = new CompletableFuture<>();
         PENDING.put(id, future);
+        long traceStartedAt = beginNetworkTrace();
 
         String requestOptions = "{method:" + JSONObject.quote(method) +
                 ",credentials:'include',cache:'no-store',headers:{" +
@@ -106,6 +239,8 @@ public final class WebViewRequestBridge {
                 "if(cookies.odin_tt&&!u.searchParams.has('odinId'))u.searchParams.set('odinId',cookies.odin_tt);" +
                 "}" +
                 "var opts=" + requestOptions + ";" +
+                "var attemptKeys=[];u.searchParams.forEach(function(v,k){if(attemptKeys.indexOf(k)<0)attemptKeys.push(k);});" +
+                "var requestAttempt={method:opts.method||'GET',path:u.pathname,queryKeyNames:attemptKeys,headerNames:Object.keys(opts.headers||{}),bodyLength:typeof opts.body==='string'?opts.body.length:0};" +
                 "window.fetch(u.toString(),opts).then(async function(r){" +
                 "var finalUrl=r.url||u.toString();var q=new URL(finalUrl,window.location.href).searchParams;" +
                 "var sdkStorage=false,sdkScript=false,sdkResource=false,fetchSource='';" +
@@ -113,10 +248,10 @@ public final class WebViewRequestBridge {
                 "try{for(var si=0;si<document.scripts.length;si++){if(/mssdk|webmssdk|slardar/i.test(document.scripts[si].src||'')){sdkScript=true;break;}}}catch(e){}" +
                 "try{sdkResource=performance.getEntriesByType('resource').some(function(x){return /mssdk|webmssdk|slardar/i.test(x.name||'');});}catch(e){}" +
                 "try{fetchSource=Function.prototype.toString.call(window.fetch);}catch(e){}" +
-                "var signed={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
+                "var responseUrlFlags={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
                 "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
                 "sdkWebmssdkGlobal:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler),sdkWebmssdkStorage:sdkStorage,sdkWebmssdkScript:sdkScript,sdkWebmssdkResource:sdkResource,fetchNative:/\\[native code\\]/.test(fetchSource)};" +
-                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),count:!!u.searchParams.get('count'),msToken:!!u.searchParams.get('msToken'),odinId:!!u.searchParams.get('odinId'),fromPage:!!u.searchParams.get('from_page'),userIsLogin:!!u.searchParams.get('user_is_login'),dataCollectionEnabled:!!u.searchParams.get('data_collection_enabled'),webIdLastTime:!!u.searchParams.get('WebIdLastTime'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},localSession:{xmstAvailable:!!localToken,xmstLength:localToken.length,cookieMsTokenAvailable:!!cookieToken,msTokenSource:localToken?'localStorage.xmst':cookieToken?'cookie':'query',ttwidAvailable:!!cookies.ttwid,odinIdAvailable:!!cookies.odin_tt},signed:signed});" +
+                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),count:!!u.searchParams.get('count'),msToken:!!u.searchParams.get('msToken'),odinId:!!u.searchParams.get('odinId'),fromPage:!!u.searchParams.get('from_page'),userIsLogin:!!u.searchParams.get('user_is_login'),dataCollectionEnabled:!!u.searchParams.get('data_collection_enabled'),webIdLastTime:!!u.searchParams.get('WebIdLastTime'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},localSession:{xmstAvailable:!!localToken,xmstLength:localToken.length,cookieMsTokenAvailable:!!cookieToken,msTokenSource:localToken?'localStorage.xmst':cookieToken?'cookie':'query',ttwidAvailable:!!cookies.ttwid,odinIdAvailable:!!cookies.odin_tt},responseUrlFlags:responseUrlFlags,requestAttempt:requestAttempt});" +
                 "}).catch(function(e){done({error:String(e)});});" +
                 "}catch(e){done({error:String(e)});}})();";
 
@@ -153,6 +288,7 @@ public final class WebViewRequestBridge {
             if (envelope.has("error")) {
                 throw new IOException(envelope.optString("error", "TikTok browser request failed."));
             }
+            envelope.put("networkRequest", networkTraceSince(traceStartedAt));
             return envelope;
         } catch (java.util.concurrent.ExecutionException e) {
             Throwable cause = e.getCause();
