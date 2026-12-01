@@ -166,7 +166,7 @@ GitHub Actions автоматически:
 В Windows PowerShell Base64 можно получить так:
 
 ```powershell
-$bytes = [IO.File]::ReadAllBytes("$env:USERPROFILE\\Downloads\\RepostCleaner-signing-key.jks")
+$bytes = [IO.File]::ReadAllBytes("$env:USERPROFILE\Downloads\RepostCleaner-signing-key.jks")
 [Convert]::ToBase64String($bytes) | Set-Clipboard
 ```
 
