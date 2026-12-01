@@ -133,10 +133,13 @@ public final class TikTokApi {
             throw new ApiException("Ответ TikTok неожиданно большой. Остановил обработку.", status, true, false);
         }
         JSONObject json;
-        String normalizedBody = responseBody == null ? "" : responseBody.replaceFirst("^\\uFEFF", "").trim();
+        String normalizedBody = responseBody == null ? "" : responseBody.trim();
+        if (!normalizedBody.isEmpty() && normalizedBody.charAt(0) == '\uFEFF') {
+            normalizedBody = normalizedBody.substring(1).trim();
+        }
         // Some edge/API gateways prepend the standard anti-XSSI guard before JSON.
         if (normalizedBody.startsWith(")]}',")) {
-            int newline = normalizedBody.indexOf('\\n');
+            int newline = normalizedBody.indexOf('\n');
             if (newline >= 0) normalizedBody = normalizedBody.substring(newline + 1).trim();
         }
         try {
