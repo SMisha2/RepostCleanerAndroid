@@ -156,6 +156,26 @@ GitHub Actions автоматически:
 
 В проекте нет сторонних Android-библиотек: используются WebView, SQLite, HttpURLConnection и Android foreground service. Это помогает удерживать размер APK ниже целевого порога. Итоговый размер проверяется в CI, а не предполагается заранее.
 
+### Первичная настройка ключа подписи
+
+Перед первой публикацией после перехода на постоянный ключ один раз добавь в Settings → Secrets and variables → Actions → Repository secrets:
+
+- `REPOST_CLEANER_KEYSTORE_BASE64` — Base64-содержимое файла `RepostCleaner-signing-key.jks`.
+- `REPOST_CLEANER_KEYSTORE_PASSWORD` — пароль JKS.
+
+В Windows PowerShell Base64 можно получить так:
+
+```powershell
+$bytes = [IO.File]::ReadAllBytes("$env:USERPROFILE\\Downloads\\RepostCleaner-signing-key.jks")
+[Convert]::ToBase64String($bytes) | Set-Clipboard
+```
+
+Вставь скопированную строку в secret `REPOST_CLEANER_KEYSTORE_BASE64`. Alias ключа в сборке зафиксирован как `repostcleaner`; пароль храни отдельно и не публикуй JKS в репозитории. Постоянный сертификат должен использоваться для всех следующих релизов. CI дополнительно проверяет SHA-256 отпечаток сертификата перед публикацией.
+
+Сборки Pull Request используют временный debug-ключ только для проверки компиляции; эти APK не публикуются и не предназначены для обновления установленной версии.
+
+**Миграция с 0.5.7/0.5.8:** предыдущие релизы подписывались временным debug-ключом runner, который не сохранялся между сборками. Поэтому один раз потребуется удалить старую версию и установить переходный релиз, подписанный постоянным ключом. Удаление приложения стирает его локальные данные, включая WebView-сессию и очередь; после миграции потребуется войти в TikTok заново. Дальнейшие релизы с тем же постоянным ключом будут устанавливаться поверх приложения без удаления данных.
+
 ### Локальная сборка
 
 Требуется Java 17, Android SDK Platform 35 и Gradle 8.9:
@@ -166,4 +186,4 @@ gradle --no-daemon assembleDebug assembleRelease
 
 Release APK: `app/build/outputs/apk/release/app-release.apk`.
 
-Release build подписывается debug-ключом только для удобной установки и тестирования вручную. Для распространения через Google Play потребуется отдельная release-подпись.
+Локальная сборка без переменных REPOST_CLEANER_KEYSTORE_PATH и REPOST_CLEANER_KEYSTORE_PASSWORD подписывается debug-ключом и не подходит для обновления опубликованного приложения. CI использует постоянный JKS-ключ из repository secrets.
