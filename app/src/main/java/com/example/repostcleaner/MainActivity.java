@@ -391,24 +391,25 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private String formatPreviousRequestTrace(org.json.JSONObject trace) {
+    private String formatPageRequestTrace(org.json.JSONObject trace) {
         if (trace == null || !trace.optBoolean("captured")) {
-            return "Предыдущий запрос перед текущим вызовом: не найден (" +
-                    (trace == null ? "нет данных" : trace.optString("reason", "причина не указана")) + ")\n";
+            return "Запрос самой страницы TikTok: не зафиксирован (" +
+                    (trace == null ? "нет данных" : trace.optString("reason", "причина не указана")) + ")\n" +
+                    "Открой вкладку «Репосты» в профиле TikTok, дождись загрузки и проверь диагностику до запуска сканирования.\n";
         }
         org.json.JSONObject flags = trace.optJSONObject("queryFlags");
-        return "Предыдущий запрос перед текущим вызовом: " +
+        return "Запрос самой страницы TikTok: " +
                 trace.optString("method", "?") + " " +
                 trace.optString("host", "?") + trace.optString("path", "?") + "\n" +
-                "Время предыдущей трассы (UTC epoch ms): " +
+                "Время запроса страницы (UTC epoch ms): " +
                 trace.optLong("capturedAtEpochMs", 0L) + "\n" +
-                "Предыдущий X-Bogus: " +
+                "X-Bogus страницы: " +
                 (flags == null ? "unknown" : flags.optString("xBogusStatus", "unknown")) +
                 ", длины B/D/G: " +
                 (flags == null ? 0 : flags.optInt("xBogusLength", 0)) + "/" +
                 (flags == null ? 0 : flags.optInt("xDynosaurLength", 0)) + "/" +
                 (flags == null ? 0 : flags.optInt("xGnarlyLength", 0)) + "\n" +
-                "Предыдущие Query keys: " + trace.optJSONArray("queryKeys") + "\n";
+                "Query keys страницы: " + trace.optJSONArray("queryKeys") + "\n";
     }
 
     private void showDiagnosticsDialog() {
@@ -449,8 +450,8 @@ public class MainActivity extends Activity {
             traceReport = "Последний наблюдавшийся запрос TikTok: не найден\n" +
                     "Причина: " + trace.optString("reason", "нет данных") + "\n";
         }
-        traceReport += formatPreviousRequestTrace(trace.optJSONObject("previousRequest"));
-        String report = "Repost Cleaner 0.5.7\n" + traceReport +
+        traceReport += formatPageRequestTrace(trace.optJSONObject("pageRequest"));
+        String report = "Repost Cleaner 0.5.8\n" + traceReport +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
@@ -463,7 +464,7 @@ public class MainActivity extends Activity {
                 "Сообщение: " + store.get("message", "");
         new AlertDialog.Builder(this)
                 .setTitle("Диагностика")
-                .setMessage("Для сравнения сначала открой собственную вкладку «Репосты» в профиле TikTok и дождись загрузки, затем запусти сканирование. Отчёт покажет запрос сканера и непосредственно предшествующий ему запрос WebView. Предыдущий запрос может быть запросом страницы или предыдущим вызовом приложения. Значения cookies, токенов и подписей не записываются. Скопировать?")
+                .setMessage("Для сравнения открой вкладку «Репосты» в профиле TikTok и дождись загрузки. Затем открой Диагностику ДО сканирования: в отчёте должен появиться отдельный запрос самой страницы TikTok. После этого запускай сканирование. Отчёт хранит запрос страницы отдельно от запроса сканера. Значения cookies, токенов и подписей не записываются. Скопировать?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Скопировать", (dialog, which) -> {
                     ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
