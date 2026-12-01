@@ -184,6 +184,16 @@ public final class TikTokApi {
                     lower.contains("провер") || lower.contains("част");
             throw new ApiException("TikTok: " + message + " (код " + code + ").", status, safety, false);
         }
+        JSONObject diagnostic = new JSONObject();
+        JSONObject requestParams = envelope.optJSONObject("requestParams");
+        JSONObject signing = envelope.optJSONObject("signed");
+        JSONObject responseHeaders = envelope.optJSONObject("headers");
+        if (requestParams != null) diagnostic.put("requestParams", requestParams);
+        if (signing != null) diagnostic.put("signed", signing);
+        if (responseHeaders != null) diagnostic.put("headers", responseHeaders);
+        diagnostic.put("bodyLength", envelope.optInt("bodyLength", responseBody.length()));
+        diagnostic.put("contentType", envelope.optString("contentType", "не указан"));
+        json.put("__repostCleanerDiagnostics", diagnostic);
         return json;
     }
 
@@ -228,9 +238,10 @@ public final class TikTokApi {
             int code = response.optInt("status_code", response.optInt("statusCode", 0));
             String detail = response.optString("status_msg",
                     response.optString("statusMsg", response.optString("message", "")));
-            JSONObject requestParams = envelope.optJSONObject("requestParams");
-            JSONObject signed = envelope.optJSONObject("signed");
-            JSONObject headers = envelope.optJSONObject("headers");
+            JSONObject diagnostic = response.optJSONObject("__repostCleanerDiagnostics");
+            JSONObject requestParams = diagnostic == null ? null : diagnostic.optJSONObject("requestParams");
+            JSONObject signed = diagnostic == null ? null : diagnostic.optJSONObject("signed");
+            JSONObject headers = diagnostic == null ? null : diagnostic.optJSONObject("headers");
             String requestShape = requestParams == null ? "параметры запроса не зарегистрированы" :
                     "secUid=" + requestParams.optBoolean("secUid") +
                     ", cursor=" + requestParams.optBoolean("cursor") +
@@ -251,8 +262,8 @@ public final class TikTokApi {
             String responseShape = "status_code=" + code +
                     ", hasMore=" + response.opt("hasMore") +
                     ", cursor=" + response.opt("cursor") +
-                    ", bodyLength=" + envelope.optInt("bodyLength", 0) +
-                    ", Content-Type=" + envelope.optString("contentType", "не указан");
+                    ", bodyLength=" + (diagnostic == null ? 0 : diagnostic.optInt("bodyLength", 0)) +
+                    ", Content-Type=" + (diagnostic == null ? "не указан" : diagnostic.optString("contentType", "не указан"));
             String logId = headers == null ? "" : headers.optString("x-tt-logid", "");
             throw new ApiException(
                     "TikTok вернул HTTP 200, но не прислал массив репостов (itemList/aweme_list). " +
