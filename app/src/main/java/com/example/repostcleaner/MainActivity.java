@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
         brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(11), 0, 0, 0);
         brand.addView(text("Repost Cleaner", 18, WHITE, true));
-        brand.addView(text("Очистка репостов TikTok · 0.5.3", 11, MUTED, false));
+        brand.addView(text("Очистка репостов TikTok · 0.5.4", 11, MUTED, false));
         hero.addView(brand, new LinearLayout.LayoutParams(0, -2, 1f));
 
         Button helpTop = button("?", 0xff293448, WHITE);
@@ -393,7 +393,31 @@ public class MainActivity extends Activity {
 
     private void showDiagnosticsDialog() {
         String mode = store.get("mode", "idle");
-        String report = "Repost Cleaner 0.5.3\n" +
+        org.json.JSONObject trace = WebViewRequestBridge.getLastNetworkTrace();
+        String traceReport;
+        if (trace.optBoolean("captured")) {
+            org.json.JSONObject queryFlags = trace.optJSONObject("queryFlags");
+            org.json.JSONObject headerFlags = trace.optJSONObject("headerFlags");
+            traceReport = "Последний наблюдавшийся запрос TikTok: " +
+                    trace.optString("method", "?") + " " +
+                    trace.optString("host", "?") + trace.optString("path", "?") + "\n" +
+                    "Источник трассы: " + trace.optString("captureSource", "?") + "\n" +
+                    "Время трассы (UTC epoch ms): " + trace.optLong("capturedAtEpochMs", 0L) + "\n" +
+                    "Query keys: " + trace.optJSONArray("queryKeys") + "\n" +
+                    "Header names: " + trace.optJSONArray("headerNames") + "\n" +
+                    "Подписи в query (X-Bogus/Dynosaur/Gnarly): " +
+                    (queryFlags != null && queryFlags.optBoolean("xBogus")) + "/" +
+                    (queryFlags != null && queryFlags.optBoolean("xDynosaur")) + "/" +
+                    (queryFlags != null && queryFlags.optBoolean("xGnarly")) + "\n" +
+                    "Подписи в headers (X-Bogus/Dynosaur/Gnarly): " +
+                    (headerFlags != null && headerFlags.optBoolean("xBogus")) + "/" +
+                    (headerFlags != null && headerFlags.optBoolean("xDynosaur")) + "/" +
+                    (headerFlags != null && headerFlags.optBoolean("xGnarly")) + "\n";
+        } else {
+            traceReport = "Последний наблюдавшийся запрос TikTok: не найден\n" +
+                    "Причина: " + trace.optString("reason", "нет данных") + "\n";
+        }
+        String report = "Repost Cleaner 0.5.4\n" + traceReport +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
@@ -406,7 +430,7 @@ public class MainActivity extends Activity {
                 "Сообщение: " + store.get("message", "");
         new AlertDialog.Builder(this)
                 .setTitle("Диагностика")
-                .setMessage("Отчёт не содержит пароль или cookies. Он включает только состояние, счётчики и последнее сообщение. Скопировать его в буфер обмена?")
+                .setMessage("Отчёт не содержит значения cookies, токенов или подписей. Он включает имена query-параметров и HTTP-заголовков, состояние, счётчики и последнее сообщение. Скопировать его в буфер обмена?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Скопировать", (dialog, which) -> {
                     ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
