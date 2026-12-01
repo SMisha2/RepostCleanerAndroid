@@ -55,8 +55,8 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
-          printf 'REPOST_CLEANER_KEYSTORE_PATH=%s\\n' "$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          printf 'REPOST_CLEANER_KEYSTORE_PASSWORD=%s\\n' "$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          printf 'REPOST_CLEANER_KEYSTORE_PATH=%s\n' "$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          printf 'REPOST_CLEANER_KEYSTORE_PASSWORD=%s\n' "$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Build debug and minified release APKs
         run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
@@ -65,6 +65,16 @@ jobs:
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Verify persistent release signing certificate
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          ACTUAL="$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED="111A5317AAA0BC568D4446F600E36EDA0FD5420700A55464404025791F3A0389"
+          echo "Release signer certificate: $ACTUAL"
+          test "$ACTUAL" = "$EXPECTED"
 
       - name: Enforce 5 MB release APK target
         shell: bash
