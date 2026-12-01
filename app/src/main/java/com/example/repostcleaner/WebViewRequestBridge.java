@@ -120,7 +120,7 @@ public final class WebViewRequestBridge {
                 "var signed={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
                 "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
                 "sdkWebmssdk:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler)};" +
-                "var t=await r.text();done({status:r.status,body:t,signed:signed});" +
+                "var t=await r.text();done({status:r.status,body:t,contentType:r.headers.get('content-type')||'',finalUrl:(new URL(r.url||u.toString(),window.location.href)).origin+(new URL(r.url||u.toString(),window.location.href)).pathname,signed:signed});" +
                 "}).catch(function(e){done({error:String(e)});});" +
                 "}catch(e){done({error:String(e)});}})();";
 
