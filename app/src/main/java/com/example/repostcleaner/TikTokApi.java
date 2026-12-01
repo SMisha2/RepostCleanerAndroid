@@ -58,6 +58,49 @@ public final class TikTokApi {
         return value;
     }
 
+    /**
+     * Formats request metadata only. Never includes cookie, token, query values or signature values.
+     */
+    private String describeRequestTrace(JSONObject envelope) {
+        JSONObject attempt = envelope.optJSONObject("requestAttempt");
+        String attemptText;
+        if (attempt == null) {
+            attemptText = "JS fetch metadata unavailable";
+        } else {
+            attemptText = "method=" + attempt.optString("method", "?") +
+                    ", path=" + attempt.optString("path", "?") +
+                    ", queryKeys=" + attempt.optJSONArray("queryKeyNames") +
+                    ", headers=" + attempt.optJSONArray("headerNames") +
+                    ", bodyLength=" + attempt.optInt("bodyLength", 0);
+        }
+
+        JSONObject observed = envelope.optJSONObject("networkRequest");
+        String observedText;
+        if (observed == null || !observed.optBoolean("captured")) {
+            observedText = "not captured by WebViewClient (" +
+                    (observed == null ? "no trace object" : observed.optString("reason", "reason unavailable")) + ")";
+        } else {
+            JSONObject queryFlags = observed.optJSONObject("queryFlags");
+            JSONObject headerFlags = observed.optJSONObject("headerFlags");
+            observedText = "method=" + observed.optString("method", "?") +
+                    ", host=" + observed.optString("host", "?") +
+                    ", path=" + observed.optString("path", "?") +
+                    ", queryKeys=" + observed.optJSONArray("queryKeys") +
+                    ", requestHeaderNames=" + observed.optJSONArray("headerNames") +
+                    ", query signatures B/D/G=" +
+                    (queryFlags != null && queryFlags.optBoolean("xBogus")) + "/" +
+                    (queryFlags != null && queryFlags.optBoolean("xDynosaur")) + "/" +
+                    (queryFlags != null && queryFlags.optBoolean("xGnarly")) +
+                    ", header signatures B/D/G=" +
+                    (headerFlags != null && headerFlags.optBoolean("xBogus")) + "/" +
+                    (headerFlags != null && headerFlags.optBoolean("xDynosaur")) + "/" +
+                    (headerFlags != null && headerFlags.optBoolean("xGnarly")) +
+                    ", redirect=" + observed.optBoolean("isRedirect") +
+                    ", capturedAt=" + observed.optLong("capturedAtEpochMs", 0L);
+        }
+        return "Fetch attempt: [" + attemptText + "]. WebView network trace: [" + observedText + "].";
+    }
+
     private JSONObject request(String endpoint, String method) throws Exception {
         cookie(); // Confirm that the signed-in TikTok session still exists.
 
@@ -167,6 +210,9 @@ public final class TikTokApi {
                 if (headers != null && headers.has("x-tt-logid")) {
                     extra += ", TikTok log ID=" + headers.optString("x-tt-logid");
                 }
+                // IMPORTANT: empty-body responses throw before the regular successful-JSON
+                // diagnostic block. Preserve the request trace here or the user never sees it.
+                extra += ". " + describeRequestTrace(envelope);
             }
             throw new ApiException("TikTok вернул неожиданный формат ответа: HTTP " + status +
                     ", " + diagnosis + "." + extra + " Сканирование остановлено без удаления. " +
