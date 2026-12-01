@@ -167,6 +167,44 @@ public final class TikTokApi {
                 if (headers != null && headers.has("x-tt-logid")) {
                     extra += ", TikTok log ID=" + headers.optString("x-tt-logid");
                 }
+
+                // Preserve safe request metadata even when the response body is empty or malformed.
+                JSONObject attempt = envelope.optJSONObject("requestAttempt");
+                if (attempt != null) {
+                    extra += ". JS fetch: method=" + attempt.optString("method", "?") +
+                            ", path=" + attempt.optString("path", "?") +
+                            ", queryKeys=" + attempt.optJSONArray("queryKeyNames") +
+                            ", headerNames=" + attempt.optJSONArray("headerNames") +
+                            ", bodyLength=" + attempt.optInt("bodyLength", 0);
+                }
+
+                JSONObject network = envelope.optJSONObject("networkRequest");
+                if (network == null) {
+                    network = WebViewRequestBridge.getLastNetworkTrace();
+                }
+                if (network != null && network.optBoolean("captured")) {
+                    JSONObject queryFlags = network.optJSONObject("queryFlags");
+                    JSONObject headerFlags = network.optJSONObject("headerFlags");
+                    extra += ". Фактический сетевой запрос WebView: method=" +
+                            network.optString("method", "?") +
+                            ", host=" + network.optString("host", "?") +
+                            ", path=" + network.optString("path", "?") +
+                            ", queryKeys=" + network.optJSONArray("queryKeys") +
+                            ", headerNames=" + network.optJSONArray("headerNames") +
+                            ", query signatures(X-Bogus/Dynosaur/Gnarly)=" +
+                            (queryFlags != null && queryFlags.optBoolean("xBogus")) + "/" +
+                            (queryFlags != null && queryFlags.optBoolean("xDynosaur")) + "/" +
+                            (queryFlags != null && queryFlags.optBoolean("xGnarly")) +
+                            ", header signatures(X-Bogus/Dynosaur/Gnarly)=" +
+                            (headerFlags != null && headerFlags.optBoolean("xBogus")) + "/" +
+                            (headerFlags != null && headerFlags.optBoolean("xDynosaur")) + "/" +
+                            (headerFlags != null && headerFlags.optBoolean("xGnarly")) +
+                            ", redirect=" + network.optBoolean("isRedirect") +
+                            ", timestamp=" + network.optLong("capturedAtEpochMs", 0L);
+                } else {
+                    extra += ". Фактический сетевой запрос WebView не наблюдался: " +
+                            (network == null ? "нет данных" : network.optString("reason", "причина не указана"));
+                }
             }
             throw new ApiException("TikTok вернул неожиданный формат ответа: HTTP " + status +
                     ", " + diagnosis + "." + extra + " Сканирование остановлено без удаления. " +
