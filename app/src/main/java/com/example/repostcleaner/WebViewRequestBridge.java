@@ -73,6 +73,11 @@ public final class WebViewRequestBridge {
             org.json.JSONArray headerNames = new org.json.JSONArray();
             for (String name : sortedHeaderNames) headerNames.put(name);
 
+            // Inspect signature shape without ever logging its value. A literal "1" is a
+            // known failure placeholder reported with HTTP 200 / empty body on TikTok.
+            String xBogusValue = uri.getQueryParameter("X-Bogus");
+            String xDynosaurValue = uri.getQueryParameter("X-Dynosaur");
+            String xGnarlyValue = uri.getQueryParameter("X-Gnarly");
             JSONObject params = new JSONObject();
             params.put("cursor", containsIgnoreCase(queryNames, "cursor"));
             params.put("secUid", containsIgnoreCase(queryNames, "secUid"));
@@ -84,8 +89,18 @@ public final class WebViewRequestBridge {
             params.put("xGorgon", containsIgnoreCase(queryNames, "X-Gorgon"));
             params.put("xArgus", containsIgnoreCase(queryNames, "X-Argus"));
             params.put("xLadon", containsIgnoreCase(queryNames, "X-Ladon"));
+            params.put("xBogusStatus", xBogusValue == null ? "missing" :
+                    xBogusValue.isEmpty() ? "empty" :
+                    "1".equals(xBogusValue) ? "placeholder-1" : "nonempty");
+            params.put("xBogusLength", xBogusValue == null ? 0 : xBogusValue.length());
+            params.put("xDynosaurLength", xDynosaurValue == null ? 0 : xDynosaurValue.length());
+            params.put("xGnarlyLength", xGnarlyValue == null ? 0 : xGnarlyValue.length());
+            params.put("odinId", containsIgnoreCase(queryNames, "odinId"));
             params.put("verifyFp", containsIgnoreCase(queryNames, "verifyFp"));
             params.put("deviceId", containsIgnoreCase(queryNames, "device_id"));
+            params.put("webIdLastTime", containsIgnoreCase(queryNames, "WebIdLastTime"));
+            params.put("browserPlatform", containsIgnoreCase(queryNames, "browser_platform"));
+            params.put("region", containsIgnoreCase(queryNames, "region"));
 
             JSONObject headerFlags = new JSONObject();
             headerFlags.put("cookie", containsIgnoreCase(sortedHeaderNames, "cookie"));
@@ -271,7 +286,7 @@ public final class WebViewRequestBridge {
                 "var responseUrlFlags={msToken:!!q.get('msToken'),xBogus:!!q.get('X-Bogus'),xGnarly:!!q.get('X-Gnarly'),xDynosaur:!!q.get('X-Dynosaur'),webIdLastTime:!!q.get('WebIdLastTime')," +
                 "sdkAcrawler:!!(window.byted_acrawler),sdkFrontier:!!(window.byted_acrawler&&typeof window.byted_acrawler.frontierSign==='function')," +
                 "sdkWebmssdkGlobal:!!(window.__sdkN||window.__MSSDK||window.byted_acrawler),sdkWebmssdkStorage:sdkStorage,sdkWebmssdkScript:sdkScript,sdkWebmssdkResource:sdkResource,fetchNative:/\\[native code\\]/.test(fetchSource)};" +
-                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),count:!!u.searchParams.get('count'),msToken:!!u.searchParams.get('msToken'),odinId:!!u.searchParams.get('odinId'),fromPage:!!u.searchParams.get('from_page'),userIsLogin:!!u.searchParams.get('user_is_login'),dataCollectionEnabled:!!u.searchParams.get('data_collection_enabled'),webIdLastTime:!!u.searchParams.get('WebIdLastTime'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},localSession:{xmstAvailable:!!localToken,xmstLength:localToken.length,cookieMsTokenAvailable:!!cookieToken,msTokenSource:localToken?'localStorage.xmst':cookieToken?'cookie':'query',ttwidAvailable:!!cookies.ttwid,odinIdAvailable:!!cookies.odin_tt},responseUrlFlags:responseUrlFlags,requestAttempt:requestAttempt});" +
+                "var t=await r.text();var hdr={};['content-length','content-type','cache-control','server','x-tt-logid','x-tt-trace-id','x-tt-trace-tag','x-tt-trace-host','tt-ticket-guard-result'].forEach(function(k){var v=r.headers.get(k);if(v)hdr[k]=v;});var final=new URL(r.url||u.toString(),window.location.href);done({status:r.status,statusText:r.statusText||'',ok:!!r.ok,body:t,bodyLength:t.length,contentType:r.headers.get('content-type')||'',headers:hdr,redirected:!!r.redirected,responseType:r.type,bodyUsed:!!r.bodyUsed,finalUrl:final.origin+final.pathname,pageUrl:location.origin+location.pathname,requestParams:{cursor:!!u.searchParams.get('cursor'),secUid:!!u.searchParams.get('secUid'),aid:!!u.searchParams.get('aid'),count:!!u.searchParams.get('count'),msToken:!!u.searchParams.get('msToken'),odinId:!!u.searchParams.get('odinId'),fromPage:!!u.searchParams.get('from_page'),userIsLogin:!!u.searchParams.get('user_is_login'),dataCollectionEnabled:!!u.searchParams.get('data_collection_enabled'),webIdLastTime:!!u.searchParams.get('WebIdLastTime'),verifyFp:!!u.searchParams.get('verifyFp'),deviceId:!!u.searchParams.get('device_id')},localSession:{xmstAvailable:!!localToken,xmstLength:localToken.length,cookieMsTokenAvailable:!!cookieToken,msTokenSource:localToken?'localStorage.xmst':cookieToken?'cookie':'query',ttwidAvailable:!!cookies.ttwid,odinIdAvailable:!!cookies.odin_tt},responseUrlFlags:responseUrlFlags,requestAttempt:requestAttempt});" +
                 "}).catch(function(e){done({error:String(e)});});" +
                 "}catch(e){done({error:String(e)});}})();";
 
