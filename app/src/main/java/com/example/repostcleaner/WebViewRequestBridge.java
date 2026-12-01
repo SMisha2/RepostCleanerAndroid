@@ -36,15 +36,36 @@ public final class WebViewRequestBridge {
     private static volatile WebView webView;
     private static final Object NETWORK_TRACE_LOCK = new Object();
     private static volatile JSONObject LAST_NETWORK_REQUEST;
+    private static volatile JSONObject LAST_PREVIOUS_NETWORK_REQUEST;
     private static volatile long NETWORK_TRACE_STARTED_AT;
 
     /** Starts a one-request diagnostic window; secret values are never copied. */
     private static long beginNetworkTrace() {
         synchronized (NETWORK_TRACE_LOCK) {
+            LAST_PREVIOUS_NETWORK_REQUEST = copyJson(LAST_NETWORK_REQUEST);
             NETWORK_TRACE_STARTED_AT = System.currentTimeMillis();
             LAST_NETWORK_REQUEST = null;
             return NETWORK_TRACE_STARTED_AT;
         }
+    }
+
+    private static JSONObject copyJson(JSONObject source) {
+        if (source == null) return null;
+        try {
+            return new JSONObject(source.toString());
+        } catch (JSONException ignored) {
+            return new JSONObject();
+        }
+    }
+
+    private static JSONObject missingTrace(String reason) {
+        JSONObject missing = new JSONObject();
+        try {
+            missing.put("captured", false);
+            missing.put("captureSource", "WebViewClient.shouldInterceptRequest");
+            missing.put("reason", reason);
+        } catch (JSONException ignored) { }
+        return missing;
     }
 
     /** Passive observer called by WebViewClient. It never changes or blocks traffic. */
@@ -157,40 +178,33 @@ public final class WebViewRequestBridge {
     private static JSONObject networkTraceSince(long startedAt) {
         synchronized (NETWORK_TRACE_LOCK) {
             JSONObject trace = LAST_NETWORK_REQUEST;
+            JSONObject result;
             if (trace == null || trace.optLong("capturedAtEpochMs", 0L) < startedAt) {
-                JSONObject missing = new JSONObject();
-                try {
-                    missing.put("captured", false);
-                    missing.put("captureSource", "WebViewClient.shouldInterceptRequest");
-                    missing.put("reason", "No matching TikTok repost request was observed by WebViewClient");
-                } catch (JSONException ignored) { }
-                return missing;
+                result = missingTrace("No matching TikTok repost request was observed by WebViewClient");
+            } else {
+                result = copyJson(trace);
             }
             try {
-                return new JSONObject(trace.toString());
-            } catch (JSONException ignored) {
-                return new JSONObject();
-            }
+                result.put("previousRequest", LAST_PREVIOUS_NETWORK_REQUEST == null
+                        ? missingTrace("No earlier matching TikTok request was observed before this request")
+                        : copyJson(LAST_PREVIOUS_NETWORK_REQUEST));
+            } catch (JSONException ignored) { }
+            return result;
         }
     }
 
     /** Returns the latest sanitized request trace for the diagnostics screen. */
     public static JSONObject getLastNetworkTrace() {
         synchronized (NETWORK_TRACE_LOCK) {
-            if (LAST_NETWORK_REQUEST == null) {
-                JSONObject missing = new JSONObject();
-                try {
-                    missing.put("captured", false);
-                    missing.put("captureSource", "WebViewClient.shouldInterceptRequest");
-                    missing.put("reason", "No TikTok repost endpoint request has been observed in this app session");
-                } catch (JSONException ignored) { }
-                return missing;
-            }
+            JSONObject result = LAST_NETWORK_REQUEST == null
+                    ? missingTrace("No TikTok repost endpoint request has been observed in this app session")
+                    : copyJson(LAST_NETWORK_REQUEST);
             try {
-                return new JSONObject(LAST_NETWORK_REQUEST.toString());
-            } catch (JSONException ignored) {
-                return new JSONObject();
-            }
+                result.put("previousRequest", LAST_PREVIOUS_NETWORK_REQUEST == null
+                        ? missingTrace("No earlier matching TikTok request was observed before this request")
+                        : copyJson(LAST_PREVIOUS_NETWORK_REQUEST));
+            } catch (JSONException ignored) { }
+            return result;
         }
     }
 

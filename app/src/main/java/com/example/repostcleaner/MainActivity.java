@@ -391,6 +391,26 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private String formatPreviousRequestTrace(org.json.JSONObject trace) {
+        if (trace == null || !trace.optBoolean("captured")) {
+            return "Предыдущий запрос перед текущим вызовом: не найден (" +
+                    (trace == null ? "нет данных" : trace.optString("reason", "причина не указана")) + ")\n";
+        }
+        org.json.JSONObject flags = trace.optJSONObject("queryFlags");
+        return "Предыдущий запрос перед текущим вызовом: " +
+                trace.optString("method", "?") + " " +
+                trace.optString("host", "?") + trace.optString("path", "?") + "\n" +
+                "Время предыдущей трассы (UTC epoch ms): " +
+                trace.optLong("capturedAtEpochMs", 0L) + "\n" +
+                "Предыдущий X-Bogus: " +
+                (flags == null ? "unknown" : flags.optString("xBogusStatus", "unknown")) +
+                ", длины B/D/G: " +
+                (flags == null ? 0 : flags.optInt("xBogusLength", 0)) + "/" +
+                (flags == null ? 0 : flags.optInt("xDynosaurLength", 0)) + "/" +
+                (flags == null ? 0 : flags.optInt("xGnarlyLength", 0)) + "\n" +
+                "Предыдущие Query keys: " + trace.optJSONArray("queryKeys") + "\n";
+    }
+
     private void showDiagnosticsDialog() {
         String mode = store.get("mode", "idle");
         org.json.JSONObject trace = WebViewRequestBridge.getLastNetworkTrace();
@@ -429,7 +449,8 @@ public class MainActivity extends Activity {
             traceReport = "Последний наблюдавшийся запрос TikTok: не найден\n" +
                     "Причина: " + trace.optString("reason", "нет данных") + "\n";
         }
-        String report = "Repost Cleaner 0.5.6\n" + traceReport +
+        traceReport += formatPreviousRequestTrace(trace.optJSONObject("previousRequest"));
+        String report = "Repost Cleaner 0.5.7\n" + traceReport +
                 "Состояние: " + mode + "\n" +
                 "Найдено: " + store.getCount(null) + "\n" +
                 "Снято: " + store.getCount("removed") + "\n" +
@@ -442,7 +463,7 @@ public class MainActivity extends Activity {
                 "Сообщение: " + store.get("message", "");
         new AlertDialog.Builder(this)
                 .setTitle("Диагностика")
-                .setMessage("Для записи запроса сначала открой собственную вкладку «Репосты» в профиле TikTok, дождись загрузки, затем снова открой Диагностику. Отчёт показывает последний запрос сайта и не содержит значений cookies, токенов или подписей. Скопировать?")
+                .setMessage("Для сравнения сначала открой собственную вкладку «Репосты» в профиле TikTok и дождись загрузки, затем запусти сканирование. Отчёт покажет запрос сканера и непосредственно предшествующий ему запрос WebView. Предыдущий запрос может быть запросом страницы или предыдущим вызовом приложения. Значения cookies, токенов и подписей не записываются. Скопировать?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Скопировать", (dialog, which) -> {
                     ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
