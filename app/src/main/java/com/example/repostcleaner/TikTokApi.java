@@ -407,7 +407,7 @@ public final class TikTokApi {
                 JSONObject currentFlags = networkRequest.optJSONObject("queryFlags");
                 if (currentFlags != null &&
                         "placeholder-1".equals(currentFlags.optString("xBogusStatus"))) {
-                    signatureWarning = " В текущем сетевом запросе X-Bogus распознан как односивольная заглушка 1; " +
+                    signatureWarning = " В текущем сетевом запросе X-Bogus распознан как односимвольная заглушка 1; " +
                             "это не подтверждает корректную подпись. Приложение не генерирует и не подменяет подписи TikTok.";
                 }
             }
