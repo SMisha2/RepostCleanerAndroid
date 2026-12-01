@@ -159,6 +159,26 @@ public final class WebViewRequestBridge {
         }
     }
 
+    /** Returns the latest sanitized request trace for the diagnostics screen. */
+    public static JSONObject getLastNetworkTrace() {
+        synchronized (NETWORK_TRACE_LOCK) {
+            if (LAST_NETWORK_REQUEST == null) {
+                JSONObject missing = new JSONObject();
+                try {
+                    missing.put("captured", false);
+                    missing.put("captureSource", "WebViewClient.shouldInterceptRequest");
+                    missing.put("reason", "No TikTok repost endpoint request has been observed in this app session");
+                } catch (JSONException ignored) { }
+                return missing;
+            }
+            try {
+                return new JSONObject(LAST_NETWORK_REQUEST.toString());
+            } catch (JSONException ignored) {
+                return new JSONObject();
+            }
+        }
+    }
+
     private WebViewRequestBridge() {}
 
     private static final class Callback {
